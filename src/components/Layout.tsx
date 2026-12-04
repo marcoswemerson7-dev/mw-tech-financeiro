@@ -69,6 +69,7 @@ const sidebarSections: SidebarSection[] = [
       ["/sistemas", "Sistemas e órgãos", PanelsTopLeft],
       ["/central-municipal", "Central Municipal", Network],
       ["/projetos-codigo", "Projetos / Código", Code2],
+      ["/escritorio-virtual", "Escritório Virtual IA", UsersRound],
     ],
   },
   {
