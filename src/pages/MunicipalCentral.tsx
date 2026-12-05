@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useState, type FormEvent } from "react";
 import { Building2, ExternalLink, FolderKanban, Search, ShieldCheck, Plus, Pencil, Trash2, X, Layers3, Activity, RefreshCw, Settings2 } from "lucide-react";
+import ProvisioningDraft from "./ProvisioningDraft";
 import { PageHeader } from "../components/UI";
 import { deleteManagedSystem, getManagedSystems, getManagedSystemsCached, saveManagedSystem, uploadSystemLogo, type ManagedSystem } from "../services/managedSystems";
 
@@ -29,6 +30,7 @@ export default function MunicipalCentral() {
   const [newMunicipality, setNewMunicipality] = useState(false);
   const [tab, setTab] = useState<"modulos" | "informacoes">("modulos");
   const [busyId, setBusyId] = useState("");
+  const [provisioning, setProvisioning] = useState(false);
 
   async function reload() {
     setLoading(true); setError("");
@@ -96,6 +98,7 @@ export default function MunicipalCentral() {
 
   return <div className="space-y-6">
     <PageHeader title="Central Municipal" subtitle="Administração de prefeituras, módulos e acessos cadastrados no MW TECH Control."/>
+    <section className="rounded-2xl border border-slate-200 bg-white p-5 shadow-sm"><div className="flex flex-wrap items-center justify-between gap-3"><div><h2 className="font-bold text-[#102a43]">Central de Implantação</h2><p className="text-sm text-slate-500">Prepare um novo órgão usando o código compartilhado de Gestão Licita.</p></div><button type="button" onClick={() => setProvisioning(v => !v)} className="rounded-xl bg-[#102a43] px-4 py-3 text-sm font-semibold text-white">{provisioning ? "Fechar" : "Preparar implantação"}</button></div>{provisioning && <ProvisioningDraft onSaved={async () => { await reload(); setProvisioning(false); }} />}</section>
     <section className="rounded-2xl border border-slate-200 bg-white p-5 shadow-sm">
       <div className="flex flex-wrap items-end justify-between gap-4">
         <label className="block min-w-[260px] flex-1 text-sm font-semibold text-slate-700">Prefeitura
