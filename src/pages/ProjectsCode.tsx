@@ -27,6 +27,46 @@ function cloneInVsCodeUri() {
   return `vscode://vscode.git/clone?url=${encodeURIComponent(CLONE_URL)}`;
 }
 
+
+type ReleaseStatus = "Pendente" | "Em teste" | "Publicado" | "Não aplicável";
+type ReleaseEntry = { id: string; title: string; prefeitura: ReleaseStatus; camara: ReleaseStatus; notes: string };
+const RELEASE_KEY = "mw-control:release-checklist:v1";
+const releaseStatuses: ReleaseStatus[] = ["Pendente", "Em teste", "Publicado", "Não aplicável"];
+function ReleaseCenter() {
+  const [entries, setEntries] = useState<ReleaseEntry[]>(() => {
+    try { const value = JSON.parse(localStorage.getItem(RELEASE_KEY) || "[]"); return Array.isArray(value) ? value : []; } catch { return []; }
+  });
+  const [title, setTitle] = useState("");
+  const [error, setError] = useState("");
+  function save(next: ReleaseEntry[]) {
+    try { localStorage.setItem(RELEASE_KEY, JSON.stringify(next)); setEntries(next); setError(""); }
+    catch { setError("Não foi possível salvar neste navegador."); }
+  }
+  function change(id: string, patch: Partial<ReleaseEntry>) {
+    save(entries.map(item => item.id === id ? { ...item, ...patch } : item));
+  }
+  const pending = entries.filter(item => [item.prefeitura, item.camara].some(status => status === "Pendente" || status === "Em teste")).length;
+  return <section id="central-atualizacoes" className="rounded-2xl border border-slate-200 bg-white p-5 space-y-4">
+    <div className="flex flex-wrap justify-between items-start gap-3">
+      <div><h2 className="text-xl font-semibold">Central de Atualizações</h2><p className="text-sm text-slate-500">Controle manual das entregas em Prefeitura e Câmara.</p></div>
+      <span className="rounded-lg bg-amber-50 px-3 py-2 text-sm text-amber-800">{pending} atualização(ões) em aberto</span>
+    </div>
+    <div className="grid gap-2 sm:grid-cols-2">
+      {[["Prefeituras", "gestao-licitacoes-mwtech"], ["Câmaras", "gestao-licita-camara-mwtech"]].map(([label, name]) => <a key={name} href={"https://github.com/marcoswemerson7-dev/" + name + "/commits/main/"} target="_blank" rel="noreferrer" className="rounded-lg border p-3 text-sm font-semibold flex items-center justify-between">{label} — histórico GitHub <ExternalLink size={16}/></a>)}
+    </div>
+    <form className="flex flex-wrap gap-2" onSubmit={event => { event.preventDefault(); if (!title.trim()) return; save([{id: crypto.randomUUID(), title: title.trim(), prefeitura: "Pendente", camara: "Pendente", notes: ""}, ...entries]); setTitle(""); }}>
+      <input className="input min-w-0 flex-1" aria-label="Título da atualização" placeholder="Ex.: melhoria no controle de itens" value={title} onChange={e => setTitle(e.target.value)} required />
+      <button className="rounded-lg bg-[#082743] text-white px-4 py-2 text-sm font-semibold" type="submit">Registrar atualização</button>
+    </form>
+    {error && <p role="alert" className="text-sm text-red-700">{error}</p>}
+    <div className="overflow-x-auto"><table className="w-full text-sm text-left"><thead className="bg-slate-50"><tr><th className="p-3">Atualização</th><th className="p-3">Prefeitura</th><th className="p-3">Câmara</th><th className="p-3">Commits / testes / publicação</th></tr></thead><tbody>
+    {entries.map(item => <tr key={item.id} className="border-b border-slate-200"><td className="p-3 font-medium">{item.title}</td>{(["prefeitura", "camara"] as const).map(key => <td key={key} className="p-3"><select aria-label={item.title + " — " + key} className="input" value={item[key]} onChange={e => change(item.id, {[key]: e.target.value as ReleaseStatus})}>{releaseStatuses.map(s => <option key={s}>{s}</option>)}</select></td>)}<td className="p-3"><input className="input" aria-label={"Evidências de " + item.title} value={item.notes} onChange={e => change(item.id, {notes: e.target.value})} placeholder="Links e observações" /></td></tr>)}
+    </tbody></table></div>
+    {!entries.length && <p className="text-sm text-slate-500">Nenhuma atualização registrada neste navegador.</p>}
+    <p className="text-xs text-slate-500">Registros locais neste navegador; sem sincronização entre dispositivos. Confirme os testes e a publicação antes de marcar como publicado. Os links abrem o histórico real do GitHub; não há verificação automática de deploy.</p>
+  </section>;
+}
+
 export default function ProjectsCode() {
   const [localPath, setLocalPath] = useState("");
   const [savedPath, setSavedPath] = useState("");
@@ -58,6 +98,7 @@ export default function ProjectsCode() {
 
   return (
     <div className="space-y-6">
+      <ReleaseCenter />
       <section className="overflow-hidden rounded-[26px] border border-slate-200 bg-white shadow-sm">
         <div className="border-b border-slate-100 bg-gradient-to-r from-[#071d35] via-[#0a3155] to-[#082743] px-6 py-7 text-white sm:px-8">
           <div className="flex flex-col gap-5 lg:flex-row lg:items-center lg:justify-between">
