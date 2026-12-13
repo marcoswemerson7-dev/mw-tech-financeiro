@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useState } from "react";
+import { account } from "../lib/appwrite";
 import {
   AlertTriangle,
   BadgeCheck,
@@ -62,6 +63,18 @@ function statusMeta(item: CompanyCertificate) {
 }
 
 export default function Certificates() {
+  const [tcuPdf, setTcuPdf] = useState<Blob | null>(null);
+  const [tcuBusy, setTcuBusy] = useState(false);
+  const [tcuError, setTcuError] = useState("");
+  const [companyName, setCompanyName] = useState("");
+  const [preview, setPreview] = useState(false);
+  const [pdfUrl, setPdfUrl] = useState("");
+  useEffect(() => {
+    if (!tcuPdf) { setPdfUrl(""); return; }
+    const url = URL.createObjectURL(tcuPdf);
+    setPdfUrl(url);
+    return () => URL.revokeObjectURL(url);
+  }, [tcuPdf]);
   const [cnpj, setCnpj] = useState("");
   const [consulted, setConsulted] = useState("");
   const [copied, setCopied] = useState(false);
@@ -75,6 +88,19 @@ export default function Certificates() {
   const [file, setFile] = useState<File | null>(null);
   const [formBusy, setFormBusy] = useState(false);
 
+  const emitTcu = async (digits: string) => {
+    setTcuBusy(true); setTcuPdf(null); setTcuError(""); setCompanyName(""); setPreview(false);
+    try {
+      const token = await account.createJWT();
+      const response = await fetch("/api/certificates-tcu", {method:"POST",headers:{"Content-Type":"application/json",Authorization:"Bearer "+token.jwt},body:JSON.stringify({cnpj:digits})});
+      const data = await response.json();
+      if (!response.ok || typeof data.pdf !== "string" || data.cnpj !== digits) throw new Error(data.error || "PDF indisponível.");
+      const bytes = Uint8Array.from(atob(data.pdf), ch => ch.charCodeAt(0));
+      setTcuPdf(new Blob([bytes], {type:"application/pdf"}));
+      setCompanyName(data.razaoSocial || "");
+    } catch (e) { setTcuError(e instanceof Error ? e.message : "Falha na emissão."); }
+    finally { setTcuBusy(false); }
+  };
   const load = async () => {
     setBusy(true);
     setError("");
@@ -170,17 +196,17 @@ export default function Certificates() {
 
       <section className="rounded-2xl border border-slate-200 bg-white p-5 shadow-sm">
         <h2 className="flex items-center gap-2 text-lg font-black text-[#07182d]"><ShieldCheck size={20}/>Central de Certidões por CNPJ</h2>
-        <p className="mt-1 text-sm text-slate-600">Prepare uma consulta aos emissores oficiais. A emissão é assistida: informe o CNPJ no portal e conclua eventuais verificações exigidas.</p>
+        <p className="mt-1 text-sm text-slate-600">Emita os documentos integrados e visualize os PDFs oficiais aqui. Os demais conectores estão em implantação.</p>
         <form className="mt-4 flex flex-wrap items-end gap-3" onSubmit={(event) => {
           event.preventDefault();
           setCopied(false);
           if (!validCnpj(cnpj)) { setConsulted(""); setConsultError("Informe um CNPJ numérico válido."); return; }
-          setConsultError(""); setConsulted(cnpj.replace(/\D/g, ""));
+          setConsultError(""); const digits = cnpj.replace(/\D/g, ""); setConsulted(digits); void emitTcu(digits);
         }}>
           <label className="text-sm font-bold text-slate-600">CNPJ
-            <input className="input mt-1" value={cnpj} onChange={(event) => { setCnpj(event.target.value); setConsulted(""); setCopied(false); }} placeholder="00.000.000/0001-00" maxLength={18} required/>
+            <input className="input mt-1" disabled={tcuBusy} value={cnpj} onChange={(event) => { setCnpj(event.target.value); setConsulted(""); setCopied(false); setTcuPdf(null); setPreview(false); setCompanyName(""); setTcuError(""); }} placeholder="00.000.000/0001-00" maxLength={18} required/>
           </label>
-          <button type="submit" className="rounded-xl bg-[#102a43] px-5 py-3 text-sm font-bold text-white">Consultar emissores</button>
+          <button type="submit" className="rounded-xl bg-[#102a43] px-5 py-3 text-sm font-bold text-white" disabled={tcuBusy}>{tcuBusy ? "Consultando TCU..." : "Emitir certidões disponíveis"}</button>
         </form>
         {consultError && <p role="alert" className="mt-3 text-sm text-rose-700">{consultError}</p>}
         {consulted && <div className="mt-4">
@@ -190,13 +216,18 @@ export default function Certificates() {
               try { await navigator.clipboard.writeText(consulted); setCopied(true); } catch { setConsultError("Não foi possível copiar. Selecione o CNPJ manualmente."); }
             }}>{copied ? "Copiado" : "Copiar CNPJ"}</button>
           </div>
-          <p className="my-3 text-xs text-slate-500">Nenhuma certidão foi emitida automaticamente. As consultas abaixo abrem os portais oficiais; confirme a jurisdição da empresa antes de solicitar documentos estaduais ou municipais.</p>
+          <p className="my-3 text-xs text-slate-500">O TCU é consultado automaticamente. Os demais documentos aguardam integração com seus órgãos emissores.</p>
+          {companyName && <p className="mb-3 font-bold">{companyName}</p>}
           <div className="divide-y divide-slate-100 rounded-xl border border-slate-200">
             {ISSUERS.map((issuer) => <div key={issuer.nome} className="flex flex-wrap items-center justify-between gap-3 p-3">
-              <div><strong className="text-sm">{issuer.nome}</strong><p className="text-xs text-slate-500">{issuer.orgao} · Emissão assistida</p></div>
-              <a href={issuer.url} target="_blank" rel="noopener noreferrer" className="inline-flex items-center gap-2 rounded-lg border border-slate-200 px-3 py-2 text-xs font-bold"><ExternalLink size={14}/>Abrir emissor</a>
+              <div><strong className="text-sm">{issuer.nome}</strong><p className="text-xs text-slate-500">{issuer.orgao} · {issuer.orgao === "TCU" ? (tcuBusy ? "Consultando..." : tcuPdf ? "PDF recebido" : tcuError ? "Emissão não concluída" : "Pronto para consultar") : "Integração pendente"}</p></div>
+              {issuer.orgao === "TCU" ? <div className="flex flex-wrap gap-2">
+                {pdfUrl ? <><button type="button" onClick={() => setPreview(true)} className="rounded-lg border px-3 py-2 text-xs font-bold">Visualizar</button><a href={pdfUrl} download={"TCU-"+consulted+".pdf"} className="rounded-lg border px-3 py-2 text-xs font-bold">Download</a></> : <button type="button" disabled={tcuBusy} onClick={() => void emitTcu(consulted)} className="rounded-lg border px-3 py-2 text-xs font-bold disabled:opacity-50">Emitir TCU</button>}
+              </div> : <span className="text-xs text-slate-500">Aguardando integração</span>}
             </div>)}
           </div>
+          {tcuError && <p role="alert" className="mt-3 text-sm text-rose-700">{tcuError}</p>}
+          {preview && pdfUrl && <div className="fixed inset-0 z-[95] flex flex-col bg-white p-4" role="dialog" aria-label="Visualização do PDF TCU"><div className="flex items-center justify-between pb-3"><strong>Certidão consolidada TCU</strong><button type="button" onClick={() => setPreview(false)} className="rounded-lg border px-4 py-2">Fechar</button></div><iframe title="PDF oficial TCU" src={pdfUrl} className="min-h-0 flex-1 w-full border"/></div>}
           <p className="mt-3 text-xs text-slate-500">A pasta existente é destinada à MW TECH. Não arquive documentos de terceiros nela até a separação por empresa estar implementada.</p>
         </div>}
       </section>
