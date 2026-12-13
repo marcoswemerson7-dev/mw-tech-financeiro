@@ -38,7 +38,7 @@ export const tcuConnector: Connector = {
     const started = Date.now();
     const { response, attempts } = await fetchWithRetry(
       `https://certidoes-apf.apps.tcu.gov.br/api/rest/publico/certidoes/${cnpj}?seEmitirPDF=true`,
-      { headers: { Accept: "application/json" }, timeoutMs: 40000, retries: 2 },
+      { headers: { Accept: "application/json" }, timeoutMs: 35000, retries: 4 },  // TCU reinicia conexões de forma intermitente (validado em gru1 e iad1)
     );
     if (!response.ok) throw new UpstreamError(`TCU recusou a consulta (HTTP ${response.status}).`, response.status, false);
     const data = await response.json() as {

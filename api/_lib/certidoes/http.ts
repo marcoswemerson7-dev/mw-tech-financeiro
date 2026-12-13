@@ -38,7 +38,7 @@ export async function fetchWithRetry(
       lastError = error;
       const retryable = !(error instanceof UpstreamError) || error.retryable;
       if (!retryable || attempt > retries) break;
-      await sleep(600 * 2 ** (attempt - 1) + Math.floor(Math.random() * 250));
+      await sleep(400 * 2 ** (attempt - 1) + Math.floor(Math.random() * 250));
     }
   }
   if (lastError instanceof UpstreamError) throw lastError;
