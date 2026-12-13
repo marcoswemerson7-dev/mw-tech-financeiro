@@ -1,6 +1,6 @@
 // Arquivo financeiro privado; credenciais permanecem exclusivamente no servidor.
 export const maxDuration = 60;
-const FOLDER_ID = "1WU5KkOOdq4v1OnNaO8gJEWsI5Emi-yna";
+const FOLDER_ID = "1rUojDL3fDN9pK253w2FbggCkw_1_4sXe";
 const ALLOWED = new Set(["application/pdf", "image/png", "image/jpeg"]);
 const MAX_SIZE = 8 * 1024 * 1024;
 type Req = { method?: string; headers: Record<string,string | string[] | undefined>; body?: any; query?: Record<string,string> };
