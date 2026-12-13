@@ -51,6 +51,7 @@ const sidebarSections: SidebarSection[] = [
       ["/contas", "Contas bancárias", Landmark],
       ["/despesas", "Contas a pagar", Wallet],
       ["/documentos-financeiros", "Notas fiscais", Files],
+      ["/certidoes", "Central de Certidões", BadgeCheck],
       ["/relatorios", "Relatórios financeiros", FileChartColumn],
     ],
   },
@@ -59,7 +60,6 @@ const sidebarSections: SidebarSection[] = [
     items: [
       ["/agenda", "Minha Agenda", CalendarDays],
       ["/despachante", "MW Despachante", ClipboardCheck],
-      ["/certidoes", "Certidões", BadgeCheck],
     ],
   },
   {
