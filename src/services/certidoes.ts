@@ -1,19 +1,13 @@
-import { ID, Permission, Query, Role } from "appwrite";
-import { account, appwriteClient, appwriteConfig, storage, tables } from "../lib/appwrite";
+import { account } from "../lib/appwrite";
 
 /*
- * Central de Certidões — armazenamento permanente por CNPJ no Appwrite.
- * Tabelas com segurança por linha (rowSecurity) e bucket com segurança por arquivo:
- * cada registro/PDF recebe permissão somente para o usuário que o emitiu.
- * Estrutura criada por `npm run appwrite:setup` (scripts/setup-appwrite.ts).
+ * Central de Certidões — armazenamento permanente por CNPJ no Supabase do MW TECH CONTROL.
+ * Tudo passa pela Edge Function `mw-certidoes`, que valida o JWT do Appwrite (login atual)
+ * e acessa tabelas/bucket privados com a service role; nenhuma chave chega ao navegador.
+ * Estrutura: supabase/migrations/20261213220000_central_certidoes.sql.
  */
 
-export const CERT_TABLES = {
-  empresas: "certidoes_empresas",
-  documentos: "certidoes_documentos",
-  historico: "certidoes_historico",
-} as const;
-export const CERT_BUCKET = import.meta.env.VITE_APPWRITE_CERTIDOES_BUCKET_ID || "certidoes";
+const EDGE = String(import.meta.env.VITE_MW_SUPABASE_URL || "").replace(/\/$/, "") + "/functions/v1/mw-certidoes";
 
 export type CertStatus =
   | "aguardando" | "consultando" | "emitida" | "negativa" | "positiva"
@@ -56,13 +50,18 @@ export type EmitResult = {
 
 export type StoredDocument = {
   id: string; cnpj: string; razao_social: string; tipo: string; nome: string; orgao: string;
-  emissao: string; validade: string; situacao: CertStatus; arquivo_id: string; codigo_autenticidade: string;
-  sha256: string; origem: "automatica" | "manual" | ""; detalhe: string; consulta: string; updated_at: string;
+  emissao: string; validade: string; situacao: CertStatus;
+  /** Caminho do PDF no bucket privado (vazio quando não há PDF oficial). */
+  arquivo_id: string; codigo_autenticidade: string;
+  sha256: string; origem: string; detalhe: string; consulta: string; updated_at: string;
+  ultima_consulta: string; proxima_verificacao: string; periodicidade_dias: number;
 };
+
+export type CertNotification = { id: string; cnpj: string; tipo: string; nivel: "info" | "atencao" | "critico"; titulo: string; mensagem: string; created_at: string };
 
 export type HistoryEntry = {
   id: string; cnpj: string; tipo: string; situacao: CertStatus; detalhe: string; arquivo_id: string;
-  sha256: string; origem: string; request_id: string; created_at: string;
+  sha256: string; origem: string; request_id: string; created_at: string; emissao: string; validade: string; codigo_autenticidade: string;
 };
 
 export class SetupRequiredError extends Error {}
@@ -117,73 +116,72 @@ export const lookupCompany = (cnpj: string) =>
 export const emitCertificates = (cnpj: string, tipos?: string[]) =>
   api<{ results: EmitResult[]; company: Company | null; requestId: string }>({ action: "emit", cnpj: onlyDigits(cnpj), tipos });
 
-// ---------- Appwrite ----------
+// ---------- Armazenamento (Supabase via Edge Function) ----------
 
-const isMissing = (e: unknown) => {
-  const err = e as { code?: number; type?: string; message?: string };
-  return err?.code === 404 && /table|collection|bucket|database/i.test(String(err.type || err.message || ""));
-};
-async function guard<T>(run: () => Promise<T>): Promise<T> {
-  try { return await run(); } catch (e) {
-    if (isMissing(e)) throw new SetupRequiredError("Armazenamento de certidões ainda não criado no Appwrite. Execute `npm run appwrite:setup` com a chave de API do projeto.");
-    throw e;
+async function edge<T>(action: string, payload: Record<string, unknown> = {}, file?: Blob): Promise<T> {
+  if (!import.meta.env.VITE_MW_SUPABASE_URL) throw new SetupRequiredError("Supabase do MW TECH CONTROL não configurado neste ambiente.");
+  const { jwt } = await account.createJWT();
+  let init: RequestInit;
+  if (file) {
+    const form = new FormData();
+    form.append("action", action);
+    form.append("meta", JSON.stringify(payload));
+    form.append("file", file, "certidao.pdf");
+    init = { method: "POST", headers: { "X-Appwrite-JWT": jwt }, body: form };
+  } else {
+    init = { method: "POST", headers: { "Content-Type": "application/json", "X-Appwrite-JWT": jwt }, body: JSON.stringify({ action, ...payload }) };
   }
+  const response = await fetch(EDGE, init).catch(() => null);
+  if (!response) throw new SetupRequiredError("Arquivo de certidões indisponível no momento (falha de conexão com o Supabase).");
+  const data = await response.json().catch(() => ({}));
+  if (response.status === 404 && !data.error) throw new SetupRequiredError("Arquivo de certidões ainda não implantado no Supabase (função mw-certidoes).");
+  if (!response.ok) throw new Error(data.error || `Falha no arquivo de certidões (HTTP ${response.status}).`);
+  return data as T;
 }
 
-async function ownerPermissions() {
-  const user = await account.get();
-  const me = Role.user(user.$id);
-  return { userId: user.$id, perms: [Permission.read(me), Permission.update(me), Permission.delete(me)] };
-}
+const s = (v: unknown) => (v === null || v === undefined ? "" : String(v));
 
-const db = appwriteConfig.databaseId;
-const str = (v: unknown) => (v === null || v === undefined ? "" : String(v));
-
-function toDoc(row: any): StoredDocument {
+function toDoc(r: any): StoredDocument {
   return {
-    id: row.$id, cnpj: str(row.cnpj), razao_social: str(row.razao_social), tipo: str(row.tipo), nome: str(row.nome), orgao: str(row.orgao),
-    emissao: str(row.emissao), validade: str(row.validade), situacao: (str(row.situacao) || "aguardando") as CertStatus,
-    arquivo_id: str(row.arquivo_id), codigo_autenticidade: str(row.codigo_autenticidade), sha256: str(row.sha256),
-    origem: str(row.origem) as StoredDocument["origem"], detalhe: str(row.detalhe), consulta: str(row.consulta), updated_at: str(row.updated_at || row.$updatedAt),
+    id: s(r.id), cnpj: s(r.cnpj), razao_social: s(r.razao_social), tipo: s(r.tipo), nome: s(r.nome), orgao: s(r.orgao),
+    emissao: s(r.emissao), validade: s(r.validade), situacao: (s(r.situacao) || "aguardando") as CertStatus,
+    arquivo_id: s(r.arquivo_path), codigo_autenticidade: s(r.codigo_autenticidade), sha256: s(r.sha256), origem: s(r.origem),
+    detalhe: s(r.detalhe), consulta: s(r.consulta), updated_at: s(r.updated_at), ultima_consulta: s(r.ultima_consulta),
+    proxima_verificacao: s(r.proxima_verificacao), periodicidade_dias: Number(r.periodicidade_dias || 30),
   };
 }
 
-export async function listDocuments(cnpj?: string): Promise<StoredDocument[]> {
-  return guard(async () => {
-    const queries = [Query.orderDesc("updated_at"), Query.limit(500)];
-    if (cnpj) queries.unshift(Query.equal("cnpj", onlyDigits(cnpj)));
-    const result = await tables.listRows({ databaseId: db, tableId: CERT_TABLES.documentos, queries });
-    return result.rows.map(toDoc);
-  });
+function toHistory(r: any): HistoryEntry {
+  return {
+    id: s(r.id), cnpj: s(r.cnpj), tipo: s(r.tipo), situacao: s(r.situacao) as CertStatus, detalhe: s(r.detalhe), arquivo_id: s(r.arquivo_path),
+    sha256: s(r.sha256), origem: s(r.origem), request_id: s(r.request_id), created_at: s(r.created_at), emissao: s(r.emissao),
+    validade: s(r.validade), codigo_autenticidade: s(r.codigo_autenticidade),
+  };
 }
 
-export async function listHistory(cnpj: string): Promise<HistoryEntry[]> {
-  return guard(async () => {
-    const result = await tables.listRows({ databaseId: db, tableId: CERT_TABLES.historico, queries: [Query.equal("cnpj", onlyDigits(cnpj)), Query.orderDesc("created_at"), Query.limit(200)] });
-    return result.rows.map((r: any) => ({ id: r.$id, cnpj: str(r.cnpj), tipo: str(r.tipo), situacao: str(r.situacao) as CertStatus, detalhe: str(r.detalhe), arquivo_id: str(r.arquivo_id), sha256: str(r.sha256), origem: str(r.origem), request_id: str(r.request_id), created_at: str(r.created_at) }));
-  });
+export type Overview = {
+  companies: { cnpj: string; razaoSocial: string; nomeFantasia: string; municipio: string; uf: string }[];
+  documents: StoredDocument[];
+  notifications: CertNotification[];
+};
+
+export async function getOverview(): Promise<Overview> {
+  const data = await edge<{ companies: any[]; documents: any[]; notifications: CertNotification[] }>("overview");
+  return {
+    companies: data.companies.map((c) => ({ cnpj: s(c.cnpj), razaoSocial: s(c.razao_social), nomeFantasia: s(c.nome_fantasia), municipio: s(c.municipio), uf: s(c.uf) })),
+    documents: data.documents.map(toDoc),
+    notifications: data.notifications || [],
+  };
 }
 
-export async function listCompanies(): Promise<Pick<Company, "cnpj" | "razaoSocial" | "nomeFantasia" | "municipio" | "uf">[]> {
-  return guard(async () => {
-    const result = await tables.listRows({ databaseId: db, tableId: CERT_TABLES.empresas, queries: [Query.orderDesc("updated_at"), Query.limit(100)] });
-    return result.rows.map((r: any) => ({ cnpj: str(r.cnpj), razaoSocial: str(r.razao_social), nomeFantasia: str(r.nome_fantasia), municipio: str(r.municipio), uf: str(r.uf) }));
-  });
+export async function getCompanyArchive(cnpj: string) {
+  const data = await edge<{ documents: any[]; versions: any[] }>("company", { cnpj: onlyDigits(cnpj) });
+  return { documents: data.documents.map(toDoc), history: data.versions.map(toHistory) };
 }
 
-export async function saveCompany(company: Company) {
-  return guard(async () => {
-    const { perms } = await ownerPermissions();
-    const existing = await tables.listRows({ databaseId: db, tableId: CERT_TABLES.empresas, queries: [Query.equal("cnpj", company.cnpj), Query.limit(1)] });
-    const data = {
-      cnpj: company.cnpj, razao_social: company.razaoSocial.slice(0, 255), nome_fantasia: company.nomeFantasia.slice(0, 255),
-      municipio: company.municipio.slice(0, 120), uf: company.uf.slice(0, 2), codigo_ibge: company.codigoIbge.slice(0, 10),
-      dados: JSON.stringify(company).slice(0, 16000), updated_at: new Date().toISOString(),
-    };
-    if (existing.rows[0]) await tables.updateRow({ databaseId: db, tableId: CERT_TABLES.empresas, rowId: existing.rows[0].$id, data });
-    else await tables.createRow({ databaseId: db, tableId: CERT_TABLES.empresas, rowId: ID.unique(), data, permissions: perms });
-  });
-}
+export const saveCompany = (company: Company) => edge("save_company", { company });
+
+export const markNotificationsRead = (ids: string[]) => edge("notifications_read", { ids });
 
 export async function sha256Hex(bytes: Uint8Array) {
   const digest = await crypto.subtle.digest("SHA-256", bytes as BufferSource);
@@ -194,96 +192,59 @@ export function base64ToBytes(base64: string) {
   return Uint8Array.from(atob(base64), (c) => c.charCodeAt(0));
 }
 
-async function uploadPdf(bytes: Uint8Array, filename: string, perms: string[]) {
-  if (bytes.length > 10 * 1024 * 1024) throw new Error("O PDF deve ter no máximo 10 MB.");
-  if (String.fromCharCode(...bytes.subarray(0, 5)) !== "%PDF-") throw new Error("O arquivo não é um PDF válido.");
-  const file = new File([bytes as BlobPart], filename, { type: "application/pdf" });
-  const uploaded = await storage.createFile({ bucketId: CERT_BUCKET, fileId: ID.unique(), file, permissions: perms });
-  return uploaded.$id;
+/** Baixa o PDF privado por URL assinada de curta duração (2 min). */
+export async function getPdfBytes(path: string): Promise<Uint8Array> {
+  const { url } = await edge<{ url: string }>("pdf_url", { path });
+  const response = await fetch(url);
+  if (!response.ok) throw new Error("Não foi possível baixar o PDF.");
+  return new Uint8Array(await response.arrayBuffer());
 }
 
-/** Baixa o PDF privado usando a sessão do usuário (sem URL pública). */
-export async function getPdfBytes(fileId: string): Promise<Uint8Array> {
-  const url = new URL(`${appwriteConfig.endpoint}/storage/buckets/${CERT_BUCKET}/files/${fileId}/view`);
-  const buffer = await appwriteClient.call("get", url, { "X-Appwrite-Project": appwriteConfig.projectId }, {}, "arrayBuffer") as ArrayBuffer;
-  return new Uint8Array(buffer);
-}
-
-type Persist = {
+export type PersistInput = {
   company: Pick<Company, "cnpj" | "razaoSocial">;
-  item: Pick<CatalogItem, "id" | "nome" | "orgao">;
+  item: Pick<CatalogItem, "id" | "nome" | "orgao" | "modo">;
   situacao: CertStatus;
   detalhe: string;
   consulta?: string;
-  origem: "automatica" | "manual";
+  origem: "automatica" | "manual" | "assistida";
   requestId?: string;
-  pdf?: { bytes: Uint8Array; sha256: string } | { fileId: string; sha256: string };
+  pdf?: Uint8Array;
+  sha256?: string;
+  reuseFrom?: string;
   emissao?: string;
   validade?: string;
   codigoAutenticidade?: string;
+  periodicidade?: number;
 };
 
 /**
- * Grava o resultado de uma emissão:
- *  - com PDF: envia o arquivo (privado), atualiza o documento atual e registra no histórico;
- *  - sem PDF: registra no histórico e só atualiza o documento se ainda não houver PDF guardado
- *    (um PDF válido anterior nunca é substituído por uma falha de consulta).
- * PDFs anteriores são preservados e continuam referenciados no histórico.
+ * Grava o resultado de uma emissão (PDF privado + histórico + situação atual).
+ * O servidor nunca substitui um PDF válido por uma falha e preserva todas as versões anteriores.
  */
-export async function persistResult(p: Persist): Promise<StoredDocument | null> {
-  return guard(async () => {
-    const { userId, perms } = await ownerPermissions();
-    const cnpj = onlyDigits(p.company.cnpj);
-    const now = new Date().toISOString();
-    let fileId = "";
-    let hash = "";
-    if (p.pdf && "bytes" in p.pdf) {
-      hash = await sha256Hex(p.pdf.bytes);
-      if (p.pdf.sha256 && p.pdf.sha256 !== hash) throw new Error("Hash SHA-256 do PDF não confere com o recebido do servidor.");
-      fileId = await uploadPdf(p.pdf.bytes, `${p.item.id}-${cnpj}-${now.slice(0, 10)}.pdf`, perms);
-    } else if (p.pdf && "fileId" in p.pdf) {
-      fileId = p.pdf.fileId;
-      hash = p.pdf.sha256;
-    }
-    if (!fileId && PDF_STATUSES.includes(p.situacao)) throw new Error("Situação de certidão emitida exige PDF oficial.");
-
-    await tables.createRow({
-      databaseId: db, tableId: CERT_TABLES.historico, rowId: ID.unique(), permissions: perms,
-      data: { cnpj, tipo: p.item.id, situacao: p.situacao, detalhe: p.detalhe.slice(0, 2000), arquivo_id: fileId, sha256: hash,
-        origem: p.origem, request_id: (p.requestId || "").slice(0, 64), user_id: userId, created_at: now },
-    });
-
-    const existing = await tables.listRows({ databaseId: db, tableId: CERT_TABLES.documentos, queries: [Query.equal("cnpj", cnpj), Query.equal("tipo", p.item.id), Query.limit(1)] });
-    const current = existing.rows[0] ? toDoc(existing.rows[0]) : null;
-    if (current?.arquivo_id && !fileId) {
-      // Mantém o PDF anterior; só atualiza a consulta textual, se houver.
-      if (p.consulta) await tables.updateRow({ databaseId: db, tableId: CERT_TABLES.documentos, rowId: current.id, data: { consulta: p.consulta.slice(0, 1000) } });
-      return current;
-    }
-    const data = {
-      cnpj, razao_social: p.company.razaoSocial.slice(0, 255), tipo: p.item.id, nome: p.item.nome.slice(0, 255), orgao: p.item.orgao.slice(0, 180),
-      emissao: fileId ? (p.emissao || now) : null, validade: fileId && p.validade ? p.validade : null, situacao: p.situacao,
-      arquivo_id: fileId, codigo_autenticidade: (p.codigoAutenticidade || "").slice(0, 120), sha256: hash,
-      origem: p.origem, detalhe: p.detalhe.slice(0, 2000), consulta: (p.consulta || "").slice(0, 1000), updated_at: now,
-    };
-    const row = current
-      ? await tables.updateRow({ databaseId: db, tableId: CERT_TABLES.documentos, rowId: current.id, data })
-      : await tables.createRow({ databaseId: db, tableId: CERT_TABLES.documentos, rowId: ID.unique(), data: { ...data, created_at: now }, permissions: perms });
-    return toDoc(row);
-  });
+export async function persistResult(p: PersistInput): Promise<StoredDocument | null> {
+  if (!p.pdf && !p.reuseFrom && PDF_STATUSES.includes(p.situacao)) throw new Error("Situação de certidão emitida exige PDF oficial.");
+  const meta = {
+    cnpj: onlyDigits(p.company.cnpj), razaoSocial: p.company.razaoSocial, tipo: p.item.id, nome: p.item.nome, orgao: p.item.orgao, modo: p.item.modo,
+    situacao: p.situacao, detalhe: p.detalhe, consulta: p.consulta, origem: p.origem, requestId: p.requestId, reuseFrom: p.reuseFrom,
+    emissao: p.emissao, validade: p.validade, codigoAutenticidade: p.codigoAutenticidade, periodicidade: p.periodicidade,
+    sha256: p.pdf ? await sha256Hex(p.pdf) : undefined,
+  };
+  if (p.pdf && p.sha256 && meta.sha256 !== p.sha256) throw new Error("Hash SHA-256 do PDF não confere com o recebido do órgão.");
+  const data = await edge<{ document: any }>("persist", meta, p.pdf ? new Blob([p.pdf as BlobPart], { type: "application/pdf" }) : undefined);
+  return data.document ? toDoc(data.document) : null;
 }
 
-/** Envio manual do PDF oficial emitido no portal do órgão (casos com CAPTCHA/login). */
+/** Envio do PDF oficial emitido no portal do órgão (CAPTCHA/login). */
 export async function uploadManualPdf(args: {
-  company: Pick<Company, "cnpj" | "razaoSocial">; item: Pick<CatalogItem, "id" | "nome" | "orgao">; file: File;
-  situacao: CertStatus; emissao: string; validade: string; codigoAutenticidade: string;
+  company: Pick<Company, "cnpj" | "razaoSocial">; item: Pick<CatalogItem, "id" | "nome" | "orgao" | "modo">; file: Blob;
+  situacao: CertStatus; emissao: string; validade: string; codigoAutenticidade: string; origem?: "manual" | "assistida";
 }) {
-  if (args.file.type !== "application/pdf" && !args.file.name.toLowerCase().endsWith(".pdf")) throw new Error("Envie a certidão em PDF.");
   const bytes = new Uint8Array(await args.file.arrayBuffer());
+  if (String.fromCharCode(...bytes.subarray(0, 5)) !== "%PDF-") throw new Error("Envie a certidão em PDF.");
   return persistResult({
-    company: args.company, item: args.item, situacao: args.situacao, origem: "manual",
-    detalhe: "PDF oficial enviado manualmente após emissão no portal do órgão.",
-    pdf: { bytes, sha256: "" }, emissao: args.emissao ? new Date(args.emissao + "T12:00:00").toISOString() : undefined,
-    validade: args.validade ? new Date(args.validade + "T12:00:00").toISOString() : undefined, codigoAutenticidade: args.codigoAutenticidade,
+    company: args.company, item: args.item, situacao: args.situacao, origem: args.origem || "manual",
+    detalhe: args.origem === "assistida" ? "PDF oficial capturado pelo assistente de emissão." : "PDF oficial enviado após emissão no portal do órgão.",
+    pdf: bytes, emissao: args.emissao ? new Date(args.emissao + "T12:00:00").toISOString() : undefined,
+    validade: args.validade || undefined, codigoAutenticidade: args.codigoAutenticidade,
   });
 }

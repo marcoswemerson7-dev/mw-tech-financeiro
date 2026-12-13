@@ -1,0 +1,215 @@
+#!/usr/bin/env node
+// Assistente de Emissão de Certidões — MW TECH CONTROL
+//
+// Roda no SEU computador. A Central de Certidões (navegador) pede uma emissão; o assistente:
+//   1. abre o portal oficial num Chrome/Chromium VISÍVEL;
+//   2. preenche o CNPJ automaticamente assim que o campo aparece;
+//   3. espera VOCÊ resolver o CAPTCHA / login gov.br e clicar em emitir;
+//   4. captura o PDF oficial que o portal entregar (download ou aba com PDF)
+//      — ou, em portais que só mostram uma página, o botão "Capturar esta página" gera o PDF dela;
+//   5. devolve o PDF para a Central, que o arquiva no Supabase com SHA-256 e histórico.
+// Nenhum CAPTCHA, login ou certificado digital é contornado: quem resolve é você.
+//
+// Uso:  npm i -D playwright && npx playwright install chromium   (uma vez)
+//       node scripts/assistente-certidoes.mjs
+// Escuta somente em 127.0.0.1:47321 e só aceita pedidos das origens do MW TECH CONTROL.
+
+import http from "node:http";
+
+const VERSION = "1.0.0";
+const PORT = 47321;
+const TIMEOUT_MS = Number(process.env.MW_ASSIST_TIMEOUT_MS || 10 * 60 * 1000);
+const HEADLESS = process.env.MW_ASSIST_HEADLESS === "1"; // somente para testes automatizados
+const ALLOWED_ORIGINS = [
+  /^https:\/\/mw-tech-financeiro\.vercel\.app$/,
+  /^https:\/\/mw-tech-financeiro-[a-z0-9-]+\.vercel\.app$/,
+  /^http:\/\/localhost:\d+$/,
+  /^http:\/\/127\.0\.0\.1:\d+$/,
+];
+
+// Somente portais oficiais conhecidos (a Central não pode mandar abrir outra URL).
+const CNPJ_FIELDS = ['input[formcontrolname="niContribuinte"]', "input#Cnpj", 'input[name="cnpj" i]', 'input[id*="cnpj" i]', 'input[name*="cnpj" i]', 'input[placeholder*="CNPJ" i]', 'input[formcontrolname*="cnpj" i]'];
+const PORTAIS = {
+  federal: { nome: "Certidão Federal (RFB/PGFN)", url: "https://servicos.receitafederal.gov.br/servico/certidoes/#/home/cnpj" },
+  cartao_cnpj: { nome: "Cartão CNPJ", url: "https://solucoes.receita.fazenda.gov.br/servicos/cnpjreva/cnpjreva_solicitacao.asp", fields: ['input[name="cnpj"]', 'input[type="text"]'] },
+  cndt: { nome: "CNDT", url: "https://cndt-certidao.tst.jus.br/inicio.faces" },
+  fgts: { nome: "CRF FGTS", url: "https://consulta-crf.caixa.gov.br/consultacrf/pages/consultaEmpregador.jsf" },
+  simples: { nome: "Simples Nacional", url: "https://consopt.www8.receita.fazenda.gov.br/consultaoptantes" },
+  cgu: { nome: "Certidão Correcional CGU", url: "https://certidoes.cgu.gov.br/" },
+  sefaz_pi: { nome: "SEFAZ-PI", url: "https://portal.sefaz.pi.gov.br/" },
+  divida_ativa_pi: { nome: "Dívida Ativa PI", url: "https://portal.sefaz.pi.gov.br/" },
+  falencia_tjpi: { nome: "TJPI", url: "https://www.tjpi.jus.br/" },
+  tcepi_inidoneidade: { nome: "TCE-PI", url: "https://www.tcepi.tc.br/" },
+  tcepi_cnd: { nome: "TCE-PI CND", url: "https://www.tcepi.tc.br/" },
+  sicaf: { nome: "SICAF", url: "https://www3.comprasnet.gov.br/sicaf-web/index.jsf" },
+  junta: { nome: "JUCEPI", url: "https://www.jucepi.pi.gov.br/" },
+};
+
+let playwright;
+try { playwright = await import("playwright"); }
+catch { console.error("Instale o Playwright: npm i -D playwright && npx playwright install chromium"); process.exit(1); }
+
+let browser = null;
+async function getBrowser() {
+  if (browser?.isConnected()) return browser;
+  try { browser = await playwright.chromium.launch({ headless: HEADLESS, channel: "chrome" }); }
+  catch { browser = await playwright.chromium.launch({ headless: HEADLESS }); }
+  return browser;
+}
+
+const isPdf = (buf) => buf && buf.length > 5 && buf.subarray(0, 5).toString("latin1") === "%PDF-";
+const maskCnpj = (d) => d.replace(/^(\d{2})(\d{3})(\d{3})(\d{4})(\d{2})$/, "$1.$2.$3/$4-$5");
+
+let busy = false;
+
+async function emitir(tipo, cnpj) {
+  const portal = PORTAIS[tipo];
+  if (!portal) throw Object.assign(new Error("Portal não suportado pelo assistente."), { status: 400 });
+  const b = await getBrowser();
+  const context = await b.newContext({ acceptDownloads: true, locale: "pt-BR", viewport: { width: 1280, height: 860 } });
+
+  return await new Promise(async (resolve, reject) => {
+    let done = false;
+    const finish = async (err, result) => {
+      if (done) return;
+      done = true;
+      clearTimeout(timer);
+      clearInterval(filler);
+      if (err) reject(err); else resolve(result);
+      setTimeout(() => context.close().catch(() => {}), err ? 0 : 4000);
+    };
+    const timer = setTimeout(() => finish(Object.assign(new Error("Tempo esgotado (10 min) sem PDF emitido."), { status: 408 })), TIMEOUT_MS);
+
+    // Captura 1: download de arquivo PDF.
+    const watchPage = (page) => {
+      page.on("download", async (download) => {
+        try {
+          const path = await download.path();
+          const { readFile } = await import("node:fs/promises");
+          const buf = await readFile(path);
+          if (isPdf(buf)) finish(null, { pdf: buf, fonte: "download oficial: " + download.suggestedFilename() });
+        } catch { /* ignora downloads que não são PDF */ }
+      });
+      // Captura 2: resposta HTTP com PDF (aba que abre o PDF diretamente).
+      page.on("response", async (response) => {
+        try {
+          const type = response.headers()["content-type"] || "";
+          if (!type.includes("application/pdf")) return;
+          const buf = await response.body();
+          if (isPdf(buf)) finish(null, { pdf: buf, fonte: "PDF oficial de " + new URL(response.url()).hostname });
+        } catch { /* corpo indisponível */ }
+      });
+    };
+    context.on("page", watchPage);
+
+    // Captura 3 (portais que só exibem página): botão "Capturar esta página".
+    await context.exposeBinding("__mwCapturar", async ({ page }) => {
+      const html = await page.content();
+      const url = page.url();
+      const headless = await playwright.chromium.launch({ headless: true });
+      try {
+        const p = await headless.newPage();
+        await p.setContent(html.replace(/<head([^>]*)>/i, `<head$1><base href="${url}">`), { waitUntil: "load", timeout: 30000 }).catch(() => {});
+        const pdf = await p.pdf({ format: "A4", printBackground: true, margin: { top: "12mm", bottom: "12mm", left: "10mm", right: "10mm" } });
+        finish(null, { pdf: Buffer.from(pdf), fonte: "página oficial capturada de " + new URL(url).hostname });
+      } finally { await headless.close(); }
+    });
+    await context.addInitScript(() => {
+      window.addEventListener("DOMContentLoaded", () => {
+        if (window.top !== window) return;
+        const bar = document.createElement("div");
+        bar.style.cssText = "position:fixed;z-index:2147483647;right:12px;bottom:12px;background:#102a43;color:#fff;font:600 13px system-ui;padding:10px 12px;border-radius:12px;box-shadow:0 8px 30px rgba(0,0,0,.35);display:flex;gap:10px;align-items:center";
+        bar.innerHTML = '<span>MW TECH · Assistente: resolva o CAPTCHA e emita. O PDF é capturado automaticamente.</span>';
+        const btn = document.createElement("button");
+        btn.textContent = "Capturar esta página";
+        btn.style.cssText = "background:#d8a338;color:#07182d;border:0;border-radius:8px;padding:6px 10px;font-weight:800;cursor:pointer";
+        btn.onclick = () => { btn.textContent = "Capturando..."; window.__mwCapturar(); };
+        bar.appendChild(btn);
+        document.body.appendChild(bar);
+      });
+    });
+
+    // Preenchimento automático do CNPJ: tenta a cada segundo em todas as páginas/frames.
+    const filled = new WeakSet();
+    const selectors = [...(portal.fields || []), ...CNPJ_FIELDS];
+    const filler = setInterval(async () => {
+      for (const page of context.pages()) {
+        for (const frame of page.frames()) {
+          for (const sel of selectors) {
+            try {
+              const el = await frame.$(sel);
+              if (!el || filled.has(el) || !(await el.isVisible()) || (await el.inputValue())) continue;
+              await el.click();
+              await el.fill("");
+              await el.type(cnpj, { delay: 25 });
+              filled.add(el);
+              console.log(`[${tipo}] CNPJ preenchido em ${sel}`);
+              break;
+            } catch { /* elemento mudou durante a navegação */ }
+          }
+        }
+      }
+    }, 1000);
+
+    try {
+      const page = await context.newPage();
+      context.on("close", () => finish(Object.assign(new Error("Navegador fechado antes da emissão."), { status: 499 })));
+      page.on("close", () => { if (!context.pages().length) finish(Object.assign(new Error("Janela fechada antes da emissão."), { status: 499 })); });
+      await page.goto(portal.url, { waitUntil: "domcontentloaded", timeout: 60000 });
+      console.log(`[${tipo}] ${portal.nome} aberto para ${maskCnpj(cnpj)}. Aguardando você concluir a emissão...`);
+    } catch (e) {
+      finish(Object.assign(new Error("Não foi possível abrir o portal: " + e.message.split("\n")[0]), { status: 502 }));
+    }
+  });
+}
+
+function send(res, origin, status, body) {
+  res.writeHead(status, {
+    "Content-Type": "application/json",
+    "Cache-Control": "no-store",
+    ...(origin ? { "Access-Control-Allow-Origin": origin, Vary: "Origin" } : {}),
+  });
+  res.end(JSON.stringify(body));
+}
+
+const server = http.createServer(async (req, res) => {
+  const origin = req.headers.origin || "";
+  const allowed = ALLOWED_ORIGINS.some((re) => re.test(origin));
+  if (req.method === "OPTIONS") {
+    if (!allowed) { res.writeHead(403); return res.end(); }
+    res.writeHead(204, {
+      "Access-Control-Allow-Origin": origin,
+      "Access-Control-Allow-Methods": "GET, POST",
+      "Access-Control-Allow-Headers": "Content-Type",
+      "Access-Control-Allow-Private-Network": "true",
+      "Access-Control-Max-Age": "600",
+      Vary: "Origin",
+    });
+    return res.end();
+  }
+  if (!allowed) return send(res, "", 403, { error: "Origem não autorizada." });
+  if (req.method === "GET" && req.url === "/health") return send(res, origin, 200, { ok: true, version: VERSION, portais: Object.keys(PORTAIS) });
+  if (req.method === "POST" && req.url === "/emitir") {
+    if (busy) return send(res, origin, 409, { error: "Já existe uma emissão assistida em andamento." });
+    let raw = "";
+    for await (const chunk of req) { raw += chunk; if (raw.length > 10_000) return send(res, origin, 413, { error: "Pedido inválido." }); }
+    let body;
+    try { body = JSON.parse(raw); } catch { return send(res, origin, 400, { error: "Pedido inválido." }); }
+    const cnpj = String(body.cnpj || "").replace(/\D/g, "");
+    if (!/^\d{14}$/.test(cnpj)) return send(res, origin, 400, { error: "CNPJ inválido." });
+    busy = true;
+    try {
+      const { pdf, fonte } = await emitir(String(body.tipo || ""), cnpj);
+      console.log(`[${body.tipo}] PDF capturado (${pdf.length} bytes) — ${fonte}`);
+      return send(res, origin, 200, { pdf: pdf.toString("base64"), fonte });
+    } catch (e) {
+      return send(res, origin, e.status || 500, { error: e.message });
+    } finally { busy = false; }
+  }
+  return send(res, origin, 404, { error: "Rota inexistente." });
+});
+
+server.listen(PORT, "127.0.0.1", () => {
+  console.log(`Assistente de Certidões MW TECH v${VERSION} em http://127.0.0.1:${PORT}`);
+  console.log("Abra a Central de Certidões: as linhas com CAPTCHA mostrarão o botão \"Emitir assistido\".");
+});

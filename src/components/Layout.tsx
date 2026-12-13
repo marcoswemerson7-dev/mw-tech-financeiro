@@ -38,6 +38,7 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import { useAuth } from "../lib/auth";
 import { supportService, type SupportTicket } from "../services/support";
 import { changeUserPassword, updateUserProfile } from "../services/userProfile";
+import { useCertidoesNotifications } from "./certidoes/useCertidoesNotifications";
 
 type SidebarItem = readonly [string, string, typeof House];
 type SidebarSection = { id: string; title: string; icon: typeof House; items: readonly SidebarItem[] };
@@ -175,6 +176,7 @@ export default function Layout() {
   const avatarUrl = String(prefs.avatar_url || "");
   const initials = userName.split(/\s+/).filter(Boolean).slice(0, 2).map((part) => part[0]?.toUpperCase()).join("") || "MW";
 
+  const certBell = useCertidoesNotifications(Boolean(session && session.$id !== "demo"));
   const unreadTickets = useMemo(() => {
     const seenAt = Number(localStorage.getItem("mw-support-seen-at") || 0);
     return tickets
@@ -369,12 +371,13 @@ export default function Layout() {
             <div className="relative">
               <button onClick={() => { setNotificationOpen((value) => !value); setProfileOpen(false); }} className="relative grid size-10 place-items-center rounded-xl text-white transition hover:bg-white/10" aria-label="Notificações">
                 <Bell size={20} />
-                {unreadTickets.length > 0 && <span className="absolute -right-1 -top-1 grid min-w-5 place-items-center rounded-full bg-[#f5c75b] px-1.5 text-[10px] font-semibold text-[#061426]">{unreadTickets.length > 9 ? "9+" : unreadTickets.length}</span>}
+                {unreadTickets.length + certBell.items.length > 0 && <span className="absolute -right-1 -top-1 grid min-w-5 place-items-center rounded-full bg-[#f5c75b] px-1.5 text-[10px] font-semibold text-[#061426]">{unreadTickets.length + certBell.items.length > 9 ? "9+" : unreadTickets.length + certBell.items.length}</span>}
               </button>
               {notificationOpen && <div className="absolute right-0 top-12 z-50 w-[350px] overflow-hidden rounded-2xl border border-slate-200 bg-white text-slate-900 shadow-lg">
-                <div className="flex items-center justify-between border-b border-slate-100 px-4 py-3"><div><b className="text-sm">Notificações</b><p className="text-[11px] text-slate-500">Chamados e novas mensagens de suporte</p></div><Headphones size={18} className="text-[#c99125]" /></div>
+                <div className="flex items-center justify-between border-b border-slate-100 px-4 py-3"><div><b className="text-sm">Notificações</b><p className="text-[11px] text-slate-500">Chamados, suporte e certidões</p></div><Headphones size={18} className="text-[#c99125]" /></div>
                 <div className="max-h-[360px] overflow-y-auto p-2">
-                  {unreadTickets.length ? unreadTickets.slice(0, 6).map((ticket) => <button key={ticket.id} onClick={() => openSupportTicket(ticket)} className="mb-1 w-full rounded-xl p-3 text-left transition hover:bg-slate-50"><div className="flex items-start gap-3"><span className="mt-1 size-2 shrink-0 rounded-full bg-rose-500" /><div className="min-w-0"><b className="block truncate text-[13px]">Chamado #{ticket.ticket_number} · {ticket.subject}</b><p className="mt-1 truncate text-[11px] text-slate-500">{ticket.requester_name || ticket.tenant_key || "Solicitante"}</p><span className="mt-1 block text-[10px] font-semibold text-[#b47d16]">Abrir conversa</span></div></div></button>) : <div className="px-4 py-8 text-center text-sm text-slate-500">Nenhuma nova notificação.</div>}
+                  {certBell.items.slice(0, 6).map((item) => <div key={item.key} className="mb-1 flex items-start gap-3 rounded-xl p-3 transition hover:bg-slate-50"><span className={`mt-1 size-2 shrink-0 rounded-full ${item.nivel === "critico" ? "bg-rose-500" : item.nivel === "atencao" ? "bg-amber-500" : "bg-sky-500"}`} /><button type="button" onClick={() => { setNotificationOpen(false); navigate("/certidoes"); }} className="min-w-0 flex-1 text-left"><b className="block truncate text-[13px]">{item.titulo}</b><p className="mt-1 truncate text-[11px] text-slate-500">{item.mensagem}</p><span className="mt-1 block text-[10px] font-semibold text-[#b47d16]">Central de Certidões</span></button>{item.id && <button type="button" onClick={() => void certBell.dismiss(item)} aria-label="Marcar como lida" title="Marcar como lida" className="shrink-0 rounded-md px-1.5 text-xs text-slate-400 hover:bg-slate-100">✕</button>}</div>)}
+                  {unreadTickets.length ? unreadTickets.slice(0, 6).map((ticket) => <button key={ticket.id} onClick={() => openSupportTicket(ticket)} className="mb-1 w-full rounded-xl p-3 text-left transition hover:bg-slate-50"><div className="flex items-start gap-3"><span className="mt-1 size-2 shrink-0 rounded-full bg-rose-500" /><div className="min-w-0"><b className="block truncate text-[13px]">Chamado #{ticket.ticket_number} · {ticket.subject}</b><p className="mt-1 truncate text-[11px] text-slate-500">{ticket.requester_name || ticket.tenant_key || "Solicitante"}</p><span className="mt-1 block text-[10px] font-semibold text-[#b47d16]">Abrir conversa</span></div></div></button>) : !certBell.items.length && <div className="px-4 py-8 text-center text-sm text-slate-500">Nenhuma nova notificação.</div>}
                 </div>
                 <button onClick={() => openSupportTicket()} className="w-full border-t border-slate-100 px-4 py-3 text-sm font-bold text-blue-700 hover:bg-slate-50">Abrir Central de Suporte</button>
               </div>}
