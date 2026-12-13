@@ -27,18 +27,28 @@ const tables = [
   { id: "sistemas_orgaos", name: "Sistemas e órgãos", permissions: [], columns: [s("orgao",180,true),s("tipo_orgao",40,true),s("sistema",120,true),s("dominio_url",2048),s("vercel_url",2048),s("acesso_url",2048),s("ambiente",30,true),s("status",30,true),s("observacao",32768),dt("created_at",true),dt("updated_at",true)], indexes:[{key:"sistema_orgao",type:"key",attributes:["orgao"]},{key:"sistema_status",type:"key",attributes:["status"]}] },
   { id: "usuarios_acessos", name: "Usuários e acessos", permissions: [], columns: [s("nome",180,true),s("email",320,true),s("cargo",120,true),s("status",30,true),s("modulos",32768,true),dt("created_at",true),dt("updated_at",true)], indexes:[{key:"acesso_email",type:"unique",attributes:["email"]},{key:"acesso_status",type:"key",attributes:["status"]}] },
   { id: "monitoring_incidents", name: "Incidentes de monitoramento", permissions: [], columns: [s("incident_key",255,true),s("system",20,true),s("system_label",120,true),s("severity",20,true),s("source",30,true),s("title",255,true),s("message",32768),s("action_url",2048),b("active",true),dt("first_seen_at",true),dt("last_seen_at",true),{key:"occurrences",type:"integer",required:false,default:1},b("acknowledged",false),dt("acknowledged_at"),s("acknowledged_by",64),dt("resolved_at"),dt("updated_at",true)], indexes:[{key:"incident_key_unique",type:"unique",attributes:["incident_key"]},{key:"incident_system",type:"key",attributes:["system"]},{key:"incident_active",type:"key",attributes:["active"]},{key:"incident_last_seen",type:"key",attributes:["last_seen_at"]}] },
+  // Central de Certidões: segurança por linha — cada registro recebe permissão só para quem o criou.
+  { id: "certidoes_empresas", name: "Certidões — empresas", rowSecurity: true, permissions: [Permission.create(auth)], columns: [s("cnpj",14,true),s("razao_social"),s("nome_fantasia"),s("municipio",120),s("uf",2),s("codigo_ibge",10),s("dados",16384),dt("updated_at",true)], indexes:[{key:"cert_emp_cnpj",type:"key",attributes:["cnpj"]},{key:"cert_emp_upd",type:"key",attributes:["updated_at"]}] },
+  { id: "certidoes_documentos", name: "Certidões — documentos", rowSecurity: true, permissions: [Permission.create(auth)], columns: [s("cnpj",14,true),s("razao_social"),s("tipo",40,true),s("nome",255,true),s("orgao",180),dt("emissao"),dt("validade"),s("situacao",30,true),s("arquivo_id",36),s("codigo_autenticidade",120),s("sha256",64),s("origem",20),s("detalhe",2048),s("consulta",1024),dt("created_at",true),dt("updated_at",true)], indexes:[{key:"cert_doc_cnpj",type:"key",attributes:["cnpj"]},{key:"cert_doc_tipo",type:"key",attributes:["tipo"]},{key:"cert_doc_validade",type:"key",attributes:["validade"]},{key:"cert_doc_upd",type:"key",attributes:["updated_at"]}] },
+  { id: "certidoes_historico", name: "Certidões — histórico", rowSecurity: true, permissions: [Permission.create(auth)], columns: [s("cnpj",14,true),s("tipo",40,true),s("situacao",30,true),s("detalhe",2048),s("arquivo_id",36),s("sha256",64),s("origem",20),s("request_id",64),s("user_id",36,true),dt("created_at",true)], indexes:[{key:"cert_hist_cnpj",type:"key",attributes:["cnpj"]},{key:"cert_hist_created",type:"key",attributes:["created_at"]}] },
   { id: "operacoes_idempotentes", name: "Operações idempotentes", columns: [s("action",40,true),s("user_id",36,true),s("result_id",36),dt("created_at",true)] },
 ];
 async function exists(run:()=>Promise<unknown>) { try { await run(); return true; } catch (e:any) { if (e?.code === 404) return false; throw e; } }
 if (!(await exists(()=>db.get({ databaseId })))) await db.create({ databaseId, name: "MW TECH Control" });
 for (const table of tables) {
   if (await exists(()=>db.getTable({databaseId,tableId:table.id}))) { console.log(`= ${table.id}`); continue; }
-  await db.createTable({ databaseId, tableId:table.id, name:table.name, permissions:"permissions" in table ? table.permissions : permissions, rowSecurity:false, columns:table.columns, indexes:table.indexes || [] });
+  await db.createTable({ databaseId, tableId:table.id, name:table.name, permissions:"permissions" in table ? table.permissions : permissions, rowSecurity:"rowSecurity" in table ? Boolean(table.rowSecurity) : false, columns:table.columns, indexes:table.indexes || [] });
   console.log(`+ ${table.id}`);
 }
 if (!(await exists(()=>storage.getBucket({bucketId:"comprovantes"})))) {
   await storage.createBucket({ bucketId:"comprovantes", name:"Comprovantes", permissions, fileSecurity:false, enabled:true,
     maximumFileSize:10_000_000, allowedFileExtensions:["pdf","jpg","jpeg","png"], encryption:true, antivirus:true });
   console.log("+ comprovantes");
+}
+if (!(await exists(()=>storage.getBucket({bucketId:"certidoes"})))) {
+  // Arquivos privados: só quem envia recebe leitura/exclusão (definido por arquivo no upload).
+  await storage.createBucket({ bucketId:"certidoes", name:"Certidões", permissions:[Permission.create(auth)], fileSecurity:true, enabled:true,
+    maximumFileSize:10_000_000, allowedFileExtensions:["pdf"], encryption:true, antivirus:true });
+  console.log("+ certidoes");
 }
 console.log(`Setup concluído. Database ID: ${databaseId}`);

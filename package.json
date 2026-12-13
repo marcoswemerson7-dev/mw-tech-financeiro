@@ -13,7 +13,9 @@
   "dependencies": {
     "@tailwindcss/vite": "^4.1.13",
     "appwrite": "^26.2.0",
+    "jszip": "^3.10.2",
     "lucide-react": "^0.544.0",
+    "pdf-lib": "^1.17.1",
     "react": "^19.2.8",
     "react-dom": "^19.2.8",
     "react-router-dom": "^7.9.1",

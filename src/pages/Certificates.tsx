@@ -1,352 +1,499 @@
-import { useEffect, useMemo, useState } from "react";
-import { account } from "../lib/appwrite";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
-  AlertTriangle,
-  BadgeCheck,
-  CalendarClock,
-  ExternalLink,
-  FileCheck2,
-  FileText,
-  Plus,
-  RefreshCw,
-  Search,
-  ShieldCheck,
-  Trash2,
-  UploadCloud,
-  X,
+  AlertTriangle, Building2, Download, ExternalLink, Eye, FileStack, FolderArchive, History, Loader2,
+  PlayCircle, RefreshCw, Search, ShieldCheck, UploadCloud, X,
 } from "lucide-react";
+import LegacyCertificateFolder from "../components/certidoes/LegacyCertificateFolder";
 import {
-  certificateDaysRemaining,
-  deleteCertificate,
-  listCertificates,
-  saveCertificate,
-  type CompanyCertificate,
-} from "../services/certificates";
+  base64ToBytes, daysToExpire, effectiveStatus, emitCertificates, getPdfBytes, isValidCnpj, listCompanies, listDocuments,
+  listHistory, lookupCompany, maskCnpj, persistResult, saveCompany, SetupRequiredError, STATUS_LABEL, uploadManualPdf,
+  type CatalogItem, type CertStatus, type Company, type EmitResult, type HistoryEntry, type StoredDocument,
+} from "../services/certidoes";
+import { buildZip, downloadBlob, fileName, mergePdfs, type PdfEntry } from "../services/certidoes-pdf";
 
-const ISSUERS = [
-  { nome: "CNPJ — Comprovante de Inscrição", orgao: "Receita Federal", categoria: "Cadastral", url: "https://solucoes.receita.fazenda.gov.br/servicos/cnpjreva/cnpjreva_solicitacao.asp" },
-  { nome: "Certidão Federal RFB/PGFN", orgao: "Receita Federal / PGFN", categoria: "Fiscal", url: "https://solucoes.receita.fazenda.gov.br/Servicos/certidaointernet/PJ/Emitir" },
-  { nome: "CRF do FGTS", orgao: "Caixa Econômica Federal", categoria: "Trabalhista", url: "https://consulta-crf.caixa.gov.br/consultacrf/pages/consultaEmpregador.jsf" },
-  { nome: "CNDT", orgao: "Tribunal Superior do Trabalho", categoria: "Trabalhista", url: "https://cndt-certidao.tst.jus.br/" },
-  { nome: "Certidão Estadual", orgao: "SEFAZ-PI", categoria: "Fiscal", url: "https://portal.sefaz.pi.gov.br/" },
-  { nome: "Certidão Municipal", orgao: "Prefeitura de Ribeiro Gonçalves", categoria: "Fiscal", url: "https://ribeirogoncalves.pi.gov.br/" },
-  { nome: "Falência e Recuperação Judicial", orgao: "TJPI", categoria: "Jurídica", url: "https://www.tjpi.jus.br/themisconsulta/certidao" },
-  { nome: "Certidão Correcional", orgao: "CGU", categoria: "Integridade", url: "https://certidoes.cgu.gov.br/" },
-  { nome: "Consulta Consolidada de Pessoa Jurídica", orgao: "TCU", categoria: "Integridade", url: "https://certidoes-apf.apps.tcu.gov.br/" },
-  { nome: "Certidão de Inidoneidade", orgao: "TCE-PI", categoria: "Integridade", url: "https://www.tcepi.tc.br/" },
-  { nome: "SICAF", orgao: "Compras.gov.br", categoria: "Cadastro", url: "https://www3.comprasnet.gov.br/sicaf-web/index.jsf" },
-] as const;
-
-function validCnpj(value: string) {
-  const digits = value.replace(/\D/g, "");
-  if (digits.length !== 14 || /^(\d)\1+$/.test(digits)) return false;
-  const digit = (base: string, weights: number[]) => {
-    const sum = weights.reduce((total, weight, i) => total + Number(base[i]) * weight, 0);
-    return sum % 11 < 2 ? 0 : 11 - sum % 11;
-  };
-  return digit(digits, [5,4,3,2,9,8,7,6,5,4,3,2]) === Number(digits[12]) &&
-    digit(digits, [6,5,4,3,2,9,8,7,6,5,4,3,2]) === Number(digits[13]);
-}
-
-const fmt = (date?: string) => {
-  if (!date) return "Sem data";
-  const value = new Date(date + "T12:00:00");
-  return Number.isNaN(value.getTime()) ? "Sem data" : value.toLocaleDateString("pt-BR");
+const STATUS_CLS: Record<CertStatus, string> = {
+  aguardando: "border-slate-200 bg-slate-50 text-slate-600",
+  consultando: "border-sky-200 bg-sky-50 text-sky-700",
+  emitida: "border-emerald-200 bg-emerald-50 text-emerald-700",
+  negativa: "border-emerald-200 bg-emerald-50 text-emerald-700",
+  positiva_efeito_negativa: "border-teal-200 bg-teal-50 text-teal-700",
+  positiva: "border-rose-200 bg-rose-50 text-rose-700",
+  vencida: "border-rose-200 bg-rose-50 text-rose-700",
+  intervencao: "border-amber-200 bg-amber-50 text-amber-800",
+  indisponivel: "border-orange-200 bg-orange-50 text-orange-700",
+  pendente: "border-slate-200 bg-white text-slate-500",
 };
 
-function statusMeta(item: CompanyCertificate) {
-  const days = certificateDaysRemaining(item.validade);
-  if (item.status === "vencida") return { label: "Vencida", detail: days === null ? "" : `${Math.abs(days)} dia(s) vencida`, cls: "bg-rose-50 text-rose-700 border-rose-200" };
-  if (item.status === "atencao") return { label: "Atenção", detail: days === null ? "" : `vence em ${days} dia(s)`, cls: "bg-amber-50 text-amber-800 border-amber-200" };
-  if (item.status === "sem_validade") return { label: "Sem validade", detail: "controle manual", cls: "bg-slate-50 text-slate-600 border-slate-200" };
-  return { label: "Válida", detail: days === null ? "" : `vence em ${days} dia(s)`, cls: "bg-emerald-50 text-emerald-700 border-emerald-200" };
+const dateBR = (iso?: string) => {
+  if (!iso) return "—";
+  const d = new Date(iso);
+  return Number.isNaN(d.getTime()) ? "—" : d.toLocaleDateString("pt-BR");
+};
+const dateTimeBR = (iso?: string) => {
+  const d = new Date(iso || "");
+  return Number.isNaN(d.getTime()) ? "—" : d.toLocaleString("pt-BR", { dateStyle: "short", timeStyle: "short" });
+};
+const errMsg = (e: unknown, fallback: string) => (e instanceof Error ? e.message : fallback);
+
+type Live = Record<string, EmitResult>;
+type Viewer = { title: string; url: string; name: string; doc: StoredDocument } | null;
+
+function StatusPill({ status }: { status: CertStatus }) {
+  return (
+    <span className={`inline-flex items-center gap-1 whitespace-nowrap rounded-full border px-2 py-0.5 text-[11px] font-black ${STATUS_CLS[status]}`}>
+      {status === "consultando" && <Loader2 size={11} className="animate-spin" />}
+      {STATUS_LABEL[status]}
+    </span>
+  );
 }
 
 export default function Certificates() {
-  const [tcuPdf, setTcuPdf] = useState<Blob | null>(null);
-  const [tcuBusy, setTcuBusy] = useState(false);
-  const [tcuError, setTcuError] = useState("");
-  const [companyName, setCompanyName] = useState("");
-  const [preview, setPreview] = useState(false);
-  const [pdfUrl, setPdfUrl] = useState("");
-  useEffect(() => {
-    if (!tcuPdf) { setPdfUrl(""); return; }
-    const url = URL.createObjectURL(tcuPdf);
-    setPdfUrl(url);
-    return () => URL.revokeObjectURL(url);
-  }, [tcuPdf]);
+  const [cnpjInput, setCnpjInput] = useState("");
+  const [inputError, setInputError] = useState("");
+  const [company, setCompany] = useState<Company | null>(null);
   const [cnpj, setCnpj] = useState("");
-  const [consulted, setConsulted] = useState("");
-  const [copied, setCopied] = useState(false);
-  const [consultError, setConsultError] = useState("");
-  const [items, setItems] = useState<CompanyCertificate[]>([]);
-  const [busy, setBusy] = useState(false);
+  const [catalog, setCatalog] = useState<CatalogItem[]>([]);
+  const [docs, setDocs] = useState<StoredDocument[]>([]);
+  const [allDocs, setAllDocs] = useState<StoredDocument[]>([]);
+  const [companies, setCompanies] = useState<Awaited<ReturnType<typeof listCompanies>>>([]);
+  const [live, setLive] = useState<Live>({});
+  const [loading, setLoading] = useState(false);
+  const [emittingAll, setEmittingAll] = useState(false);
+  const [bulkBusy, setBulkBusy] = useState("");
+  const [notice, setNotice] = useState("");
   const [error, setError] = useState("");
-  const [search, setSearch] = useState("");
-  const [modal, setModal] = useState(false);
-  const [editing, setEditing] = useState<CompanyCertificate | null>(null);
-  const [file, setFile] = useState<File | null>(null);
-  const [formBusy, setFormBusy] = useState(false);
+  const [setupError, setSetupError] = useState("");
+  const [viewer, setViewer] = useState<Viewer>(null);
+  const [uploadFor, setUploadFor] = useState<CatalogItem | null>(null);
+  const [history, setHistory] = useState<HistoryEntry[] | null>(null);
+  const [showLegacy, setShowLegacy] = useState(false);
+  const pdfCache = useRef(new Map<string, Uint8Array>());
 
-  const emitTcu = async (digits: string) => {
-    setTcuBusy(true); setTcuPdf(null); setTcuError(""); setCompanyName(""); setPreview(false);
+  const refreshOverview = useCallback(async () => {
     try {
-      const token = await account.createJWT();
-      const response = await fetch("/api/certificates-tcu", {method:"POST",headers:{"Content-Type":"application/json",Authorization:"Bearer "+token.jwt},body:JSON.stringify({cnpj:digits})});
-      const data = await response.json();
-      if (!response.ok || typeof data.pdf !== "string" || data.cnpj !== digits) throw new Error(data.error || "PDF indisponível.");
-      const bytes = Uint8Array.from(atob(data.pdf), ch => ch.charCodeAt(0));
-      setTcuPdf(new Blob([bytes], {type:"application/pdf"}));
-      setCompanyName(data.razaoSocial || "");
-    } catch (e) { setTcuError(e instanceof Error ? e.message : "Falha na emissão."); }
-    finally { setTcuBusy(false); }
-  };
-  const load = async () => {
-    setBusy(true);
-    setError("");
-    try {
-      setItems(await listCertificates());
+      const [list, all] = await Promise.all([listCompanies(), listDocuments()]);
+      setCompanies(list);
+      setAllDocs(all);
+      setSetupError("");
     } catch (e) {
-      setError(e instanceof Error ? e.message : "Não foi possível carregar as certidões.");
-    } finally {
-      setBusy(false);
+      if (e instanceof SetupRequiredError) setSetupError(e.message);
+    }
+  }, []);
+  useEffect(() => { void refreshOverview(); }, [refreshOverview]);
+
+  useEffect(() => () => { if (viewer) URL.revokeObjectURL(viewer.url); }, [viewer]);
+
+  const reloadDocs = useCallback(async (digits: string) => {
+    try { setDocs(await listDocuments(digits)); } catch (e) {
+      if (e instanceof SetupRequiredError) setSetupError(e.message); else setError(errMsg(e, "Falha ao carregar documentos."));
+    }
+  }, []);
+
+  const consult = async (value: string) => {
+    const digits = value.replace(/\D/g, "");
+    if (!isValidCnpj(digits)) { setInputError("Informe um CNPJ válido."); return; }
+    setInputError(""); setError(""); setNotice(""); setLoading(true); setLive({}); setHistory(null);
+    setCnpj(digits); setCnpjInput(maskCnpj(digits));
+    try {
+      const data = await lookupCompany(digits);
+      setCompany(data.company);
+      setCatalog(data.catalog);
+      if (data.warning) setNotice(data.warning + " Os emissores estaduais e municipais dependem desses dados.");
+      if (data.company) await saveCompany(data.company).catch((e) => { if (e instanceof SetupRequiredError) setSetupError(e.message); });
+      await reloadDocs(digits);
+      void refreshOverview();
+    } catch (e) {
+      setError(errMsg(e, "Não foi possível consultar o CNPJ."));
+      setCompany(null); setCatalog([]);
+    } finally { setLoading(false); }
+  };
+
+  const docByTipo = useMemo(() => new Map(docs.map((d) => [d.tipo, d])), [docs]);
+
+  const rowStatus = (item: CatalogItem): CertStatus => {
+    const l = live[item.id];
+    if (l?.status === "consultando") return "consultando";
+    const doc = docByTipo.get(item.id);
+    if (doc?.arquivo_id) return effectiveStatus(doc);
+    if (l) return l.status;
+    if (doc) return doc.situacao;
+    if (item.modo === "automatico") return "aguardando";
+    return item.implantado ? "intervencao" : "pendente";
+  };
+
+  /** Executa a emissão no servidor e grava cada resultado (PDF, hash, histórico) no Appwrite. */
+  const runEmit = async (tipos?: string[]) => {
+    if (!cnpj) return;
+    const targets = (tipos ? catalog.filter((c) => tipos.includes(c.id)) : catalog);
+    const automatic = targets.filter((c) => c.modo === "automatico" || c.id === "simples" || c.id === "sintegra");
+    if (!automatic.length) return;
+    setError("");
+    setLive((cur) => ({ ...cur, ...Object.fromEntries(automatic.map((c) => [c.id, { tipo: c.id, status: "consultando" as CertStatus, detalhe: "Consultando o órgão emissor..." }])) }));
+    try {
+      const { results, requestId } = await emitCertificates(cnpj, automatic.map((c) => c.id));
+      setLive((cur) => ({ ...cur, ...Object.fromEntries(results.map((r) => [r.tipo, { ...r, pdf: undefined }])) }));
+      const owner = { cnpj, razaoSocial: company?.razaoSocial || "" };
+      const savedFiles = new Map<string, { fileId: string; sha256: string }>();
+      // Primeiro os que trazem PDF próprio; depois os que reutilizam o PDF de outro tipo.
+      const ordered = [...results].sort((a, b) => Number(Boolean(b.pdf)) - Number(Boolean(a.pdf)));
+      const failures: string[] = [];
+      for (const r of ordered) {
+        const item = catalog.find((c) => c.id === r.tipo);
+        if (!item) continue;
+        const worth = r.pdf || r.pdfDe || r.consulta || r.status === "indisponivel";
+        if (!worth) continue;
+        try {
+          let pdf: Parameters<typeof persistResult>[0]["pdf"];
+          if (r.pdf) pdf = { bytes: base64ToBytes(r.pdf), sha256: r.sha256 || "" };
+          else if (r.pdfDe && savedFiles.has(r.pdfDe)) pdf = savedFiles.get(r.pdfDe);
+          const status = !pdf && ["emitida", "negativa", "positiva", "positiva_efeito_negativa"].includes(r.status) ? "indisponivel" : r.status;
+          const saved = await persistResult({
+            company: owner, item, situacao: status, detalhe: r.detalhe, consulta: r.consulta, origem: "automatica", requestId,
+            pdf, emissao: r.emissao, validade: r.validade, codigoAutenticidade: r.codigoAutenticidade,
+          });
+          if (r.pdf && saved?.arquivo_id) {
+            savedFiles.set(r.tipo, { fileId: saved.arquivo_id, sha256: saved.sha256 });
+            pdfCache.current.set(saved.arquivo_id, base64ToBytes(r.pdf));
+          }
+        } catch (e) {
+          if (e instanceof SetupRequiredError) { setSetupError(e.message); break; }
+          failures.push(`${item.nome}: ${errMsg(e, "falha ao salvar")}`);
+        }
+      }
+      if (failures.length) setError("PDF recebido, mas não foi possível arquivar: " + failures.join(" · "));
+      await reloadDocs(cnpj);
+      void refreshOverview();
+    } catch (e) {
+      const message = errMsg(e, "Falha na emissão.");
+      setError(message);
+      setLive((cur) => ({ ...cur, ...Object.fromEntries(automatic.map((c) => [c.id, { tipo: c.id, status: "indisponivel" as CertStatus, detalhe: message }])) }));
     }
   };
 
-  useEffect(() => { void load(); }, []);
+  const emitAll = async () => { setEmittingAll(true); try { await runEmit(); } finally { setEmittingAll(false); } };
 
-  const filtered = useMemo(() => {
-    const term = search.trim().toLowerCase();
-    if (!term) return items;
-    return items.filter((item) => [item.nome, item.orgao, item.categoria].join(" ").toLowerCase().includes(term));
-  }, [items, search]);
-
-  const stats = useMemo(() => ({
-    total: items.length,
-    validas: items.filter((item) => item.status === "valida").length,
-    atencao: items.filter((item) => item.status === "atencao").length,
-    vencidas: items.filter((item) => item.status === "vencida").length,
-  }), [items]);
-
-  const openNew = () => {
-    setEditing(null);
-    setFile(null);
-    setModal(true);
+  const loadPdf = async (doc: StoredDocument) => {
+    const cached = pdfCache.current.get(doc.arquivo_id);
+    if (cached) return cached;
+    const bytes = await getPdfBytes(doc.arquivo_id);
+    pdfCache.current.set(doc.arquivo_id, bytes);
+    return bytes;
   };
 
-  const openEdit = (item: CompanyCertificate) => {
-    setEditing(item);
-    setFile(null);
-    setModal(true);
-  };
-
-  const submit = async (event: React.FormEvent<HTMLFormElement>) => {
-    event.preventDefault();
-    setFormBusy(true);
-    setError("");
+  const openViewer = async (doc: StoredDocument) => {
     try {
-      const values = Object.fromEntries(new FormData(event.currentTarget)) as Record<string, string>;
-      await saveCertificate({
-        id: editing?.id,
-        nome: values.nome,
-        orgao: values.orgao,
-        categoria: values.categoria,
-        emissao: values.emissao,
-        validade: values.validade,
-        url_emissao: values.url_emissao,
-        observacao: values.observacao,
-        arquivo_id: editing?.arquivo_id,
-        arquivo_url: editing?.arquivo_url,
-      }, file);
-      setModal(false);
-      setEditing(null);
-      setFile(null);
-      await load();
-    } catch (e) {
-      setError(e instanceof Error ? e.message : "Não foi possível salvar a certidão.");
-    } finally {
-      setFormBusy(false);
-    }
+      const bytes = await loadPdf(doc);
+      setViewer({ title: doc.nome, doc, name: fileName(doc.cnpj, doc.nome, doc.emissao), url: URL.createObjectURL(new Blob([bytes as BlobPart], { type: "application/pdf" })) });
+    } catch (e) { setError(errMsg(e, "Não foi possível abrir o PDF.")); }
   };
 
-  const remove = async (item: CompanyCertificate) => {
-    if (!window.confirm(`Excluir "${item.nome}" do controle de certidões?`)) return;
-    setBusy(true);
-    setError("");
-    try {
-      await deleteCertificate(item);
-      setItems((current) => current.filter((row) => row.id !== item.id));
-    } catch (e) {
-      setError(e instanceof Error ? e.message : "Não foi possível excluir a certidão.");
-    } finally {
-      setBusy(false);
-    }
+  const downloadDoc = async (doc: StoredDocument) => {
+    try { downloadBlob(new Blob([await loadPdf(doc) as BlobPart], { type: "application/pdf" }), fileName(doc.cnpj, doc.nome, doc.emissao)); }
+    catch (e) { setError(errMsg(e, "Falha no download.")); }
   };
+
+  const docsWithPdf = useMemo(() => catalog.map((c) => docByTipo.get(c.id)).filter((d): d is StoredDocument => Boolean(d?.arquivo_id)), [catalog, docByTipo]);
+
+  const collect = async (unique: boolean): Promise<PdfEntry[]> => {
+    const seen = new Set<string>();
+    const out: PdfEntry[] = [];
+    for (const d of docsWithPdf) {
+      if (unique && seen.has(d.arquivo_id)) continue;
+      seen.add(d.arquivo_id);
+      out.push({ name: fileName(d.cnpj, d.nome, d.emissao), bytes: await loadPdf(d) });
+    }
+    return out;
+  };
+
+  const zipAll = async () => {
+    setBulkBusy("zip");
+    try {
+      const entries = await collect(false);
+      const manifest = [
+        `Central de Certidões — MW TECH CONTROL`, `CNPJ: ${maskCnpj(cnpj)}`, `Razão social: ${company?.razaoSocial || ""}`, `Gerado em: ${new Date().toLocaleString("pt-BR")}`, "",
+        ...docsWithPdf.map((d) => `${d.nome} | ${d.orgao} | emissão ${dateBR(d.emissao)} | validade ${dateBR(d.validade)} | ${STATUS_LABEL[effectiveStatus(d)]} | SHA-256 ${d.sha256}`),
+      ].join("\n");
+      downloadBlob(await buildZip(entries, manifest), `certidoes_${cnpj}_${new Date().toISOString().slice(0, 10)}.zip`);
+    } catch (e) { setError(errMsg(e, "Falha ao gerar o ZIP.")); } finally { setBulkBusy(""); }
+  };
+
+  const mergeAll = async () => {
+    setBulkBusy("merge");
+    try { downloadBlob(await mergePdfs(await collect(true)), `certidoes_unificadas_${cnpj}_${new Date().toISOString().slice(0, 10)}.pdf`); }
+    catch (e) { setError(errMsg(e, "Falha ao unificar os PDFs.")); } finally { setBulkBusy(""); }
+  };
+
+  const openHistory = async () => {
+    try { setHistory(await listHistory(cnpj)); } catch (e) { setError(errMsg(e, "Falha ao carregar o histórico.")); }
+  };
+
+  const summary = useMemo(() => {
+    const counts = { regulares: 0, positivas: 0, vencidas: 0, vencendo: 0, intervencao: 0, indisponivel: 0 };
+    for (const item of catalog) {
+      const s = rowStatus(item);
+      if (s === "negativa" || s === "positiva_efeito_negativa" || s === "emitida") counts.regulares++;
+      if (s === "positiva") counts.positivas++;
+      if (s === "vencida") counts.vencidas++;
+      if (s === "intervencao") counts.intervencao++;
+      if (s === "indisponivel") counts.indisponivel++;
+      const days = daysToExpire(docByTipo.get(item.id)?.validade);
+      if (days !== null && days >= 0 && days <= 30) counts.vencendo++;
+    }
+    return counts;
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [catalog, docs, live]);
+
+  const alerts = useMemo(() => allDocs
+    .filter((d) => d.arquivo_id && d.validade)
+    .map((d) => ({ d, days: daysToExpire(d.validade) as number }))
+    .filter((x) => x.days !== null && x.days <= 30)
+    .sort((a, b) => a.days - b.days), [allDocs]);
 
   return (
-    <div className="space-y-6 pb-10">
-      <header className="flex flex-col gap-4 xl:flex-row xl:items-end xl:justify-between">
-        <div>
-          <p className="text-xs font-semibold uppercase tracking-[.18em] text-slate-500">MW TECH — Empresa</p>
-          <h1 className="mt-1 text-3xl font-black tracking-tight text-[#07182d]">Certidões e Regularidade</h1>
-          <p className="mt-2 max-w-3xl text-sm leading-6 text-slate-600">Controle a habilitação da MW TECH, acompanhe vencimentos, guarde os PDFs e acesse os emissores oficiais sem procurar cada portal novamente.</p>
-        </div>
-        <button onClick={openNew} className="inline-flex min-h-11 items-center justify-center gap-2 rounded-xl bg-[#102a43] px-5 text-sm font-black text-white shadow-sm transition hover:bg-[#173b5e]"><Plus size={18}/>Nova certidão</button>
+    <div className="space-y-5 pb-10">
+      <header className="flex flex-col gap-2">
+        <p className="text-xs font-semibold uppercase tracking-[.18em] text-slate-500">Financeiro</p>
+        <h1 className="text-3xl font-black tracking-tight text-[#07182d]">Central de Certidões</h1>
+        <p className="max-w-3xl text-sm leading-6 text-slate-600">Informe o CNPJ: o sistema identifica a empresa, seleciona os emissores federais, estaduais e municipais e emite automaticamente o que os órgãos permitem. Documentos protegidos por CAPTCHA ou login gov.br ficam sinalizados para emissão manual e envio do PDF oficial.</p>
       </header>
 
+      {setupError && <p role="alert" className="rounded-xl border border-amber-200 bg-amber-50 p-3 text-sm font-semibold text-amber-800">{setupError}</p>}
+
+      {alerts.length > 0 && (
+        <section className="rounded-2xl border border-rose-200 bg-rose-50/60 p-4">
+          <h2 className="flex items-center gap-2 text-sm font-black text-rose-800"><AlertTriangle size={16} />Vencimentos — {alerts.filter((a) => a.days < 0).length} vencida(s), {alerts.filter((a) => a.days >= 0).length} vencendo em até 30 dias</h2>
+          <ul className="mt-2 grid gap-1 text-xs text-rose-900 md:grid-cols-2">
+            {alerts.slice(0, 8).map(({ d, days }) => (
+              <li key={d.id}><button type="button" className="text-left hover:underline" onClick={() => void consult(d.cnpj)}>
+                <strong>{d.nome}</strong> — {d.razao_social || maskCnpj(d.cnpj)} · {days < 0 ? `vencida há ${-days} dia(s)` : `vence em ${days} dia(s)`}
+              </button></li>
+            ))}
+          </ul>
+        </section>
+      )}
+
       <section className="rounded-2xl border border-slate-200 bg-white p-5 shadow-sm">
-        <h2 className="flex items-center gap-2 text-lg font-black text-[#07182d]"><ShieldCheck size={20}/>Central de Certidões por CNPJ</h2>
-        <p className="mt-1 text-sm text-slate-600">Emita os documentos integrados e visualize os PDFs oficiais aqui. Os demais conectores estão em implantação.</p>
-        <form className="mt-4 flex flex-wrap items-end gap-3" onSubmit={(event) => {
-          event.preventDefault();
-          setCopied(false);
-          if (!validCnpj(cnpj)) { setConsulted(""); setConsultError("Informe um CNPJ numérico válido."); return; }
-          setConsultError(""); const digits = cnpj.replace(/\D/g, ""); setConsulted(digits); void emitTcu(digits);
-        }}>
+        <form className="flex flex-wrap items-end gap-3" onSubmit={(e) => { e.preventDefault(); void consult(cnpjInput); }}>
           <label className="text-sm font-bold text-slate-600">CNPJ
-            <input className="input mt-1" disabled={tcuBusy} value={cnpj} onChange={(event) => { setCnpj(event.target.value); setConsulted(""); setCopied(false); setTcuPdf(null); setPreview(false); setCompanyName(""); setTcuError(""); }} placeholder="00.000.000/0001-00" maxLength={18} required/>
+            <input className="input mt-1 w-56 font-mono" inputMode="numeric" value={cnpjInput} disabled={loading}
+              onChange={(e) => { setCnpjInput(maskCnpj(e.target.value)); setInputError(""); }} placeholder="00.000.000/0000-00" maxLength={18} required aria-invalid={Boolean(inputError)} />
           </label>
-          <button type="submit" className="rounded-xl bg-[#102a43] px-5 py-3 text-sm font-bold text-white" disabled={tcuBusy}>{tcuBusy ? "Consultando TCU..." : "Emitir certidões disponíveis"}</button>
+          <button type="submit" disabled={loading} className="inline-flex min-h-11 items-center gap-2 rounded-xl bg-[#102a43] px-5 text-sm font-black text-white hover:bg-[#173b5e] disabled:opacity-60">
+            {loading ? <Loader2 size={16} className="animate-spin" /> : <Search size={16} />}Consultar
+          </button>
+          {companies.length > 0 && (
+            <label className="text-sm font-bold text-slate-600">Empresas consultadas
+              <select className="input mt-1 w-72" value="" onChange={(e) => e.target.value && void consult(e.target.value)}>
+                <option value="">Selecionar…</option>
+                {companies.map((c) => <option key={c.cnpj} value={c.cnpj}>{c.razaoSocial || maskCnpj(c.cnpj)} — {maskCnpj(c.cnpj)}</option>)}
+              </select>
+            </label>
+          )}
         </form>
-        {consultError && <p role="alert" className="mt-3 text-sm text-rose-700">{consultError}</p>}
-        {consulted && <div className="mt-4">
-          <div className="flex flex-wrap items-center gap-3 text-sm">
-            <strong>CNPJ: {consulted}</strong>
-            <button type="button" className="rounded-lg border border-slate-200 px-3 py-2" onClick={async () => {
-              try { await navigator.clipboard.writeText(consulted); setCopied(true); } catch { setConsultError("Não foi possível copiar. Selecione o CNPJ manualmente."); }
-            }}>{copied ? "Copiado" : "Copiar CNPJ"}</button>
+        {inputError && <p role="alert" className="mt-2 text-sm text-rose-700">{inputError}</p>}
+        {notice && <p className="mt-3 rounded-lg bg-amber-50 p-2 text-xs font-semibold text-amber-800">{notice}</p>}
+        {error && <p role="alert" className="mt-3 rounded-lg border border-rose-200 bg-rose-50 p-2 text-sm font-semibold text-rose-700">{error}</p>}
+
+        {cnpj && !loading && (
+          <div className="mt-5 grid gap-3 border-t border-slate-100 pt-4 text-sm md:grid-cols-[minmax(0,2fr)_minmax(0,1fr)_minmax(0,1fr)]">
+            <div className="flex min-w-0 items-start gap-3">
+              <span className="grid size-10 shrink-0 place-items-center rounded-xl bg-slate-50 text-[#102a43]"><Building2 size={20} /></span>
+              <div className="min-w-0">
+                <p className="truncate font-black text-[#07182d]">{company?.razaoSocial || "Razão social indisponível"}</p>
+                <p className="truncate text-xs text-slate-500">{company?.nomeFantasia ? `Nome fantasia: ${company.nomeFantasia}` : "Sem nome fantasia"} · {maskCnpj(cnpj)}</p>
+              </div>
+            </div>
+            <div><span className="block text-xs font-bold text-slate-500">Município / UF</span>{company ? `${company.municipio || "—"} / ${company.uf || "—"}` : "—"}</div>
+            <div><span className="block text-xs font-bold text-slate-500">Situação cadastral</span>{company?.situacaoCadastral || "—"}</div>
           </div>
-          <p className="my-3 text-xs text-slate-500">O TCU é consultado automaticamente. Os demais documentos aguardam integração com seus órgãos emissores.</p>
-          {companyName && <p className="mb-3 font-bold">{companyName}</p>}
-          <div className="divide-y divide-slate-100 rounded-xl border border-slate-200">
-            {ISSUERS.map((issuer) => <div key={issuer.nome} className="flex flex-wrap items-center justify-between gap-3 p-3">
-              <div><strong className="text-sm">{issuer.nome}</strong><p className="text-xs text-slate-500">{issuer.orgao} · {issuer.orgao === "TCU" ? (tcuBusy ? "Consultando..." : tcuPdf ? "PDF recebido" : tcuError ? "Emissão não concluída" : "Pronto para consultar") : "Integração pendente"}</p></div>
-              {issuer.orgao === "TCU" ? <div className="flex flex-wrap gap-2">
-                {pdfUrl ? <><button type="button" onClick={() => setPreview(true)} className="rounded-lg border px-3 py-2 text-xs font-bold">Visualizar</button><a href={pdfUrl} download={"TCU-"+consulted+".pdf"} className="rounded-lg border px-3 py-2 text-xs font-bold">Download</a></> : <button type="button" disabled={tcuBusy} onClick={() => void emitTcu(consulted)} className="rounded-lg border px-3 py-2 text-xs font-bold disabled:opacity-50">Emitir TCU</button>}
-              </div> : <span className="text-xs text-slate-500">Aguardando integração</span>}
-            </div>)}
-          </div>
-          {tcuError && <p role="alert" className="mt-3 text-sm text-rose-700">{tcuError}</p>}
-          {preview && pdfUrl && <div className="fixed inset-0 z-[95] flex flex-col bg-white p-4" role="dialog" aria-label="Visualização do PDF TCU"><div className="flex items-center justify-between pb-3"><strong>Certidão consolidada TCU</strong><button type="button" onClick={() => setPreview(false)} className="rounded-lg border px-4 py-2">Fechar</button></div><iframe title="PDF oficial TCU" src={pdfUrl} className="min-h-0 flex-1 w-full border"/></div>}
-          <p className="mt-3 text-xs text-slate-500">A pasta existente é destinada à MW TECH. Não arquive documentos de terceiros nela até a separação por empresa estar implementada.</p>
-        </div>}
+        )}
       </section>
 
-      <section className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
-        {([
-          ["Total controlado", stats.total, FileCheck2, "text-slate-700 bg-slate-50"],
-          ["Válidas", stats.validas, BadgeCheck, "text-emerald-700 bg-emerald-50"],
-          ["Vencendo em 30 dias", stats.atencao, CalendarClock, "text-amber-700 bg-amber-50"],
-          ["Vencidas", stats.vencidas, AlertTriangle, "text-rose-700 bg-rose-50"],
-        ] as const).map(([label, value, Icon, cls]) => (
-          <div key={String(label)} className="rounded-2xl border border-slate-200 bg-white p-5 shadow-sm">
-            <div className="flex items-center justify-between"><span className="text-sm font-bold text-slate-500">{label}</span><span className={`grid size-10 place-items-center rounded-xl ${cls}`}><Icon size={20}/></span></div>
-            <strong className="mt-4 block text-3xl font-black text-[#07182d]">{value as number}</strong>
+      {cnpj && !loading && catalog.length > 0 && (
+        <section className="overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-sm">
+          <div className="flex flex-wrap items-center justify-between gap-3 border-b border-slate-100 p-4">
+            <div className="flex flex-wrap gap-2 text-[11px] font-black">
+              <span className="rounded-full bg-emerald-50 px-2.5 py-1 text-emerald-700">{summary.regulares} regular(es)</span>
+              {summary.positivas > 0 && <span className="rounded-full bg-rose-50 px-2.5 py-1 text-rose-700">{summary.positivas} positiva(s)</span>}
+              {summary.vencidas > 0 && <span className="rounded-full bg-rose-50 px-2.5 py-1 text-rose-700">{summary.vencidas} vencida(s)</span>}
+              {summary.vencendo > 0 && <span className="rounded-full bg-amber-50 px-2.5 py-1 text-amber-800">{summary.vencendo} vencendo em 30 dias</span>}
+              <span className="rounded-full bg-amber-50 px-2.5 py-1 text-amber-800">{summary.intervencao} com intervenção</span>
+              {summary.indisponivel > 0 && <span className="rounded-full bg-orange-50 px-2.5 py-1 text-orange-700">{summary.indisponivel} indisponível(is)</span>}
+            </div>
+            <div className="flex flex-wrap gap-2">
+              <button type="button" onClick={() => void emitAll()} disabled={emittingAll} className="inline-flex min-h-9 items-center gap-1.5 rounded-lg bg-[#102a43] px-3 text-xs font-black text-white disabled:opacity-60">
+                {emittingAll ? <Loader2 size={14} className="animate-spin" /> : <PlayCircle size={14} />}Emitir todas
+              </button>
+              <button type="button" onClick={() => void zipAll()} disabled={!docsWithPdf.length || Boolean(bulkBusy)} className="inline-flex min-h-9 items-center gap-1.5 rounded-lg border border-slate-200 px-3 text-xs font-bold text-slate-700 hover:bg-slate-50 disabled:opacity-50">
+                {bulkBusy === "zip" ? <Loader2 size={14} className="animate-spin" /> : <FolderArchive size={14} />}Baixar todas em ZIP
+              </button>
+              <button type="button" onClick={() => void mergeAll()} disabled={!docsWithPdf.length || Boolean(bulkBusy)} className="inline-flex min-h-9 items-center gap-1.5 rounded-lg border border-slate-200 px-3 text-xs font-bold text-slate-700 hover:bg-slate-50 disabled:opacity-50">
+                {bulkBusy === "merge" ? <Loader2 size={14} className="animate-spin" /> : <FileStack size={14} />}Unificar PDFs
+              </button>
+              <button type="button" onClick={() => void openHistory()} className="inline-flex min-h-9 items-center gap-1.5 rounded-lg border border-slate-200 px-3 text-xs font-bold text-slate-700 hover:bg-slate-50"><History size={14} />Histórico</button>
+              <button type="button" onClick={() => void reloadDocs(cnpj)} title="Atualizar" className="grid size-9 place-items-center rounded-lg border border-slate-200 text-slate-600 hover:bg-slate-50"><RefreshCw size={14} /></button>
+            </div>
           </div>
-        ))}
-      </section>
+          <div className="overflow-x-auto">
+            <table className="w-full min-w-[920px] text-left text-sm">
+              <thead className="bg-slate-50 text-[11px] uppercase tracking-wider text-slate-500">
+                <tr><th className="px-4 py-2.5">Certidão</th><th className="px-3 py-2.5">Órgão</th><th className="px-3 py-2.5">Emissão</th><th className="px-3 py-2.5">Validade</th><th className="px-3 py-2.5">Situação</th><th className="px-4 py-2.5 text-right">Ações</th></tr>
+              </thead>
+              <tbody className="divide-y divide-slate-100">
+                {catalog.map((item) => {
+                  const doc = docByTipo.get(item.id);
+                  const status = rowStatus(item);
+                  const l = live[item.id];
+                  const days = daysToExpire(doc?.validade);
+                  const detail = l?.detalhe || doc?.consulta || (doc?.arquivo_id ? doc.detalhe : "") || item.motivoManual || "";
+                  const busy = status === "consultando";
+                  const canAuto = item.modo === "automatico";
+                  return (
+                    <tr key={item.id} className="align-top hover:bg-slate-50/60">
+                      <td className="max-w-[340px] px-4 py-2.5">
+                        <p className="font-bold text-[#07182d]">{item.nome}{item.opcional && <span className="ml-1 text-[10px] font-semibold text-slate-400">(quando aplicável)</span>}</p>
+                        {detail && <p className="mt-0.5 line-clamp-2 text-[11px] leading-4 text-slate-500" title={detail}>{detail}</p>}
+                      </td>
+                      <td className="px-3 py-2.5 text-xs text-slate-600">{item.orgao}</td>
+                      <td className="whitespace-nowrap px-3 py-2.5 text-xs text-slate-600">{doc?.arquivo_id ? dateBR(doc.emissao) : "—"}</td>
+                      <td className="whitespace-nowrap px-3 py-2.5 text-xs text-slate-600">
+                        {doc?.arquivo_id ? (doc.validade ? <>{dateBR(doc.validade)}{days !== null && <span className={`block text-[10px] ${days < 0 ? "text-rose-600" : days <= 30 ? "text-amber-700" : "text-slate-400"}`}>{days < 0 ? `vencida há ${-days}d` : `${days} dia(s)`}</span>}</> : <span className="text-slate-400">Consulta pontual</span>) : "—"}
+                      </td>
+                      <td className="px-3 py-2.5"><StatusPill status={status} /></td>
+                      <td className="px-4 py-2.5">
+                        <div className="flex justify-end gap-1.5">
+                          {canAuto && <button type="button" disabled={busy || emittingAll} onClick={() => void runEmit([item.id])} title="Emitir" className="inline-flex h-8 items-center gap-1 rounded-lg border border-slate-200 px-2.5 text-xs font-bold text-[#102a43] hover:bg-slate-50 disabled:opacity-50"><PlayCircle size={13} />Emitir</button>}
+                          {!canAuto && item.urlManual && <a href={item.urlManual} target="_blank" rel="noopener noreferrer" title="Emitir no portal oficial" className="inline-flex h-8 items-center gap-1 rounded-lg border border-slate-200 px-2.5 text-xs font-bold text-[#102a43] hover:bg-slate-50"><ExternalLink size={13} />Emitir</a>}
+                          <button type="button" disabled={!doc?.arquivo_id} onClick={() => doc && void openViewer(doc)} title="Visualizar" className="grid size-8 place-items-center rounded-lg border border-slate-200 text-slate-700 hover:bg-slate-50 disabled:opacity-30"><Eye size={14} /></button>
+                          <button type="button" disabled={!doc?.arquivo_id} onClick={() => doc && void downloadDoc(doc)} title="Download" className="grid size-8 place-items-center rounded-lg border border-slate-200 text-slate-700 hover:bg-slate-50 disabled:opacity-30"><Download size={14} /></button>
+                          {!canAuto && <button type="button" onClick={() => setUploadFor(item)} title="Enviar PDF oficial" className="grid size-8 place-items-center rounded-lg border border-slate-200 text-[#c99125] hover:bg-amber-50"><UploadCloud size={14} /></button>}
+                        </div>
+                      </td>
+                    </tr>
+                  );
+                })}
+              </tbody>
+            </table>
+          </div>
+          <p className="border-t border-slate-100 px-4 py-2.5 text-[11px] text-slate-500">
+            <ShieldCheck size={12} className="mr-1 inline" />Uma certidão só aparece como emitida quando o PDF oficial foi recebido do órgão ou enviado por você. Os arquivos ficam privados no Appwrite, separados por CNPJ, com hash SHA-256 e histórico.
+            {company?.fonte && <> Dados cadastrais: {company.fonte}.</>}
+          </p>
+        </section>
+      )}
 
       <section className="rounded-2xl border border-slate-200 bg-white p-5 shadow-sm">
-        <div className="flex flex-col gap-3 lg:flex-row lg:items-center lg:justify-between">
-          <div>
-            <h2 className="flex items-center gap-2 text-lg font-black text-[#07182d]"><ShieldCheck size={20} className="text-[#c99125]"/>Emissores oficiais</h2>
-            <p className="mt-1 text-xs text-slate-500">Atalhos para renovar a pasta de habilitação da empresa.</p>
-          </div>
-          <div className="flex gap-2 overflow-x-auto pb-1 lg:max-w-[70%]">
-            {ISSUERS.map((item) => <a key={item.nome} href={item.url} target="_blank" rel="noopener noreferrer" title={item.nome} className="inline-flex shrink-0 items-center gap-2 rounded-xl border border-slate-200 bg-slate-50 px-3 py-2 text-xs font-bold text-slate-700 transition hover:border-[#d8a338] hover:bg-amber-50"><ExternalLink size={14}/>{item.orgao}</a>)}
-          </div>
-        </div>
+        <button type="button" onClick={() => setShowLegacy((v) => !v)} className="text-sm font-black text-[#102a43] hover:underline">
+          {showLegacy ? "Ocultar" : "Mostrar"} pasta de habilitação da MW TECH (cadastro manual)
+        </button>
+        {showLegacy && <div className="mt-4"><LegacyCertificateFolder /></div>}
       </section>
 
-      <section className="overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-sm">
-        <div className="flex flex-col gap-3 border-b border-slate-100 p-5 md:flex-row md:items-center md:justify-between">
-          <div>
-            <h2 className="text-lg font-black text-[#07182d]">Pasta de certidões</h2>
-            <p className="mt-1 text-xs text-slate-500">Alertas automáticos com 30 dias de antecedência.</p>
-          </div>
-          <div className="flex gap-2">
-            <label className="relative min-w-0 flex-1 md:w-72">
-              <Search size={16} className="absolute left-3 top-1/2 -translate-y-1/2 text-slate-400"/>
-              <input value={search} onChange={(event) => setSearch(event.target.value)} placeholder="Buscar certidão..." className="w-full rounded-xl border border-slate-200 bg-slate-50 py-2.5 pl-9 pr-3 text-sm outline-none focus:border-[#d8a338]"/>
-            </label>
-            <button onClick={() => void load()} disabled={busy} title="Atualizar" className="grid size-10 shrink-0 place-items-center rounded-xl border border-slate-200 text-slate-600 transition hover:bg-slate-50 disabled:opacity-50"><RefreshCw size={17} className={busy ? "animate-spin" : ""}/></button>
-          </div>
-        </div>
-
-        {error && <p role="alert" className="m-5 rounded-xl border border-rose-200 bg-rose-50 p-3 text-sm font-semibold text-rose-700">{error}</p>}
-
-        {filtered.length ? (
-          <div className="divide-y divide-slate-100">
-            {filtered.map((item) => {
-              const meta = statusMeta(item);
-              return (
-                <div key={item.id} className="grid gap-4 px-5 py-4 lg:grid-cols-[minmax(0,1.6fr)_minmax(140px,.7fr)_minmax(180px,.8fr)_auto] lg:items-center">
-                  <div className="flex min-w-0 items-start gap-3">
-                    <span className="grid size-11 shrink-0 place-items-center rounded-xl bg-slate-50 text-[#102a43]"><FileText size={21}/></span>
-                    <div className="min-w-0">
-                      <button onClick={() => openEdit(item)} className="block max-w-full truncate text-left text-sm font-black text-[#07182d] hover:text-blue-700">{item.nome}</button>
-                      <p className="mt-1 truncate text-xs text-slate-500">{item.orgao || "Órgão não informado"} · {item.categoria}</p>
-                    </div>
-                  </div>
-                  <div className="text-xs text-slate-500"><span className="block font-bold text-slate-700">Validade</span>{fmt(item.validade)}</div>
-                  <div><span className={`inline-flex rounded-full border px-2.5 py-1 text-xs font-black ${meta.cls}`}>{meta.label}</span><p className="mt-1 text-[11px] text-slate-500">{meta.detail}</p></div>
-                  <div className="flex items-center justify-end gap-2">
-                    {item.arquivo_url && <a href={item.arquivo_url} target="_blank" rel="noopener noreferrer" className="inline-flex min-h-9 items-center gap-1.5 rounded-lg border border-slate-200 px-3 text-xs font-bold text-slate-700 hover:bg-slate-50"><FileText size={14}/>PDF</a>}
-                    {item.url_emissao && <a href={item.url_emissao} target="_blank" rel="noopener noreferrer" className="grid size-9 place-items-center rounded-lg border border-slate-200 text-blue-700 hover:bg-blue-50" title="Emitir novamente"><ExternalLink size={15}/></a>}
-                    <button onClick={() => void remove(item)} className="grid size-9 place-items-center rounded-lg border border-slate-200 text-rose-600 hover:bg-rose-50" title="Excluir"><Trash2 size={15}/></button>
-                  </div>
-                </div>
-              );
-            })}
-          </div>
-        ) : <div className="px-5 py-14 text-center text-sm text-slate-500">{busy ? "Carregando certidões..." : "Nenhuma certidão cadastrada. Use “Nova certidão” para montar sua pasta de habilitação."}</div>}
-      </section>
-
-      {modal && (
-        <div className="fixed inset-0 z-[90] grid place-items-center bg-slate-950/65 p-4">
-          <div className="max-h-[94vh] w-full max-w-2xl overflow-y-auto rounded-3xl bg-white shadow-[0_30px_100px_rgba(0,0,0,.35)]">
-            <div className="sticky top-0 z-10 flex items-center justify-between border-b border-slate-100 bg-white px-6 py-5">
-              <div><h3 className="text-xl font-black text-[#07182d]">{editing ? "Editar certidão" : "Nova certidão"}</h3><p className="mt-1 text-xs text-slate-500">Cadastre validade, PDF e acesso rápido ao emissor.</p></div>
-              <button onClick={() => setModal(false)} className="grid size-9 place-items-center rounded-xl hover:bg-slate-100"><X size={20}/></button>
-            </div>
-            <form onSubmit={submit} className="grid gap-4 p-6 md:grid-cols-2">
-              <label className="text-sm font-bold text-slate-600 md:col-span-2">Certidão
-                <input name="nome" defaultValue={editing?.nome || ""} required list="mw-certificates-list" className="input mt-2" placeholder="Ex.: Certidão Federal RFB/PGFN"/>
-                <datalist id="mw-certificates-list">{ISSUERS.map((item) => <option key={item.nome} value={item.nome}/>)}</datalist>
-              </label>
-              <label className="text-sm font-bold text-slate-600">Órgão
-                <input name="orgao" defaultValue={editing?.orgao || ""} className="input mt-2" placeholder="Receita Federal / PGFN"/>
-              </label>
-              <label className="text-sm font-bold text-slate-600">Categoria
-                <select name="categoria" defaultValue={editing?.categoria || "Fiscal"} className="input mt-2"><option>Fiscal</option><option>Trabalhista</option><option>Jurídica</option><option>Integridade</option><option>Cadastral</option><option>Cadastro</option><option>Outras</option></select>
-              </label>
-              <label className="text-sm font-bold text-slate-600">Data de emissão
-                <input name="emissao" type="date" defaultValue={editing?.emissao || ""} className="input mt-2"/>
-              </label>
-              <label className="text-sm font-bold text-slate-600">Validade
-                <input name="validade" type="date" defaultValue={editing?.validade || ""} className="input mt-2"/>
-              </label>
-              <label className="text-sm font-bold text-slate-600 md:col-span-2">Link oficial para emissão
-                <input name="url_emissao" type="url" defaultValue={editing?.url_emissao || ""} className="input mt-2" placeholder="https://..."/>
-              </label>
-              <label className="text-sm font-bold text-slate-600 md:col-span-2">PDF da certidão
-                <span className="mt-2 flex items-center gap-3 rounded-xl border border-dashed border-slate-300 bg-slate-50 p-4">
-                  <UploadCloud size={20} className="text-[#c99125]"/>
-                  <input type="file" accept="application/pdf,.pdf" onChange={(event) => setFile(event.target.files?.[0] || null)} className="min-w-0 flex-1 text-xs"/>
-                </span>
-                {editing?.arquivo_url && !file && <span className="mt-1 block text-xs font-semibold text-emerald-600">PDF atual será mantido.</span>}
-              </label>
-              <label className="text-sm font-bold text-slate-600 md:col-span-2">Observações
-                <textarea name="observacao" defaultValue={editing?.observacao || ""} rows={3} className="input mt-2 min-h-24 resize-y" placeholder="Ex.: exigida em licitações municipais; renovar antes do vencimento."/>
-              </label>
-              <div className="flex justify-end gap-3 border-t border-slate-100 pt-4 md:col-span-2">
-                <button type="button" onClick={() => setModal(false)} className="rounded-xl border border-slate-200 px-4 py-2.5 text-sm font-bold text-slate-600">Cancelar</button>
-                <button type="submit" disabled={formBusy} className="rounded-xl bg-[#102a43] px-5 py-2.5 text-sm font-black text-white disabled:opacity-60">{formBusy ? "Salvando..." : "Salvar certidão"}</button>
+      {viewer && (
+        <div className="fixed inset-0 z-[95] flex justify-end bg-slate-950/50" role="dialog" aria-modal="true" aria-label={viewer.title} onClick={() => setViewer(null)}>
+          <div className="flex h-full w-full max-w-[1100px] flex-col bg-white shadow-2xl lg:w-[75vw]" onClick={(e) => e.stopPropagation()}>
+            <div className="flex flex-wrap items-center justify-between gap-3 border-b border-slate-100 px-5 py-3">
+              <div className="min-w-0">
+                <p className="truncate font-black text-[#07182d]">{viewer.title}</p>
+                <p className="truncate text-[11px] text-slate-500">{viewer.doc.orgao} · emissão {dateTimeBR(viewer.doc.emissao)} · {STATUS_LABEL[effectiveStatus(viewer.doc)]} · SHA-256 <span className="font-mono">{viewer.doc.sha256.slice(0, 16)}…</span>{viewer.doc.codigo_autenticidade && ` · código ${viewer.doc.codigo_autenticidade}`}</p>
               </div>
-            </form>
+              <div className="flex gap-2">
+                <a href={viewer.url} download={viewer.name} className="inline-flex h-9 items-center gap-1.5 rounded-lg border border-slate-200 px-3 text-xs font-bold"><Download size={14} />Download</a>
+                <button type="button" onClick={() => setViewer(null)} className="grid size-9 place-items-center rounded-lg border border-slate-200" aria-label="Fechar"><X size={16} /></button>
+              </div>
+            </div>
+            <iframe title={viewer.title} src={viewer.url} className="min-h-0 w-full flex-1" />
           </div>
         </div>
       )}
+
+      {uploadFor && cnpj && (
+        <UploadModal item={uploadFor} company={{ cnpj, razaoSocial: company?.razaoSocial || "" }} onClose={() => setUploadFor(null)}
+          onSaved={async () => { setUploadFor(null); await reloadDocs(cnpj); void refreshOverview(); }} />
+      )}
+
+      {history && (
+        <div className="fixed inset-0 z-[95] flex justify-end bg-slate-950/50" role="dialog" aria-modal="true" aria-label="Histórico" onClick={() => setHistory(null)}>
+          <div className="flex h-full w-full max-w-xl flex-col bg-white shadow-2xl" onClick={(e) => e.stopPropagation()}>
+            <div className="flex items-center justify-between border-b border-slate-100 px-5 py-3">
+              <p className="font-black text-[#07182d]">Histórico de emissões — {maskCnpj(cnpj)}</p>
+              <button type="button" onClick={() => setHistory(null)} className="grid size-9 place-items-center rounded-lg border border-slate-200" aria-label="Fechar"><X size={16} /></button>
+            </div>
+            <ol className="min-h-0 flex-1 divide-y divide-slate-100 overflow-y-auto text-sm">
+              {history.length === 0 && <li className="p-5 text-slate-500">Nenhuma emissão registrada.</li>}
+              {history.map((h) => {
+                const item = catalog.find((c) => c.id === h.tipo);
+                return (
+                  <li key={h.id} className="px-5 py-3">
+                    <div className="flex items-center justify-between gap-2">
+                      <strong className="text-[#07182d]">{item?.nome || h.tipo}</strong><StatusPill status={h.situacao} />
+                    </div>
+                    <p className="mt-1 text-[11px] text-slate-500">{dateTimeBR(h.created_at)} · {h.origem === "manual" ? "envio manual" : "consulta automática"}{h.sha256 && <> · SHA-256 <span className="font-mono">{h.sha256.slice(0, 12)}…</span></>}</p>
+                    {h.detalhe && <p className="mt-1 text-xs text-slate-600">{h.detalhe}</p>}
+                    {h.arquivo_id && item && <button type="button" className="mt-1 text-xs font-bold text-blue-700 hover:underline" onClick={() => void openViewer({ id: h.id, cnpj: h.cnpj, razao_social: company?.razaoSocial || "", tipo: h.tipo, nome: item.nome, orgao: item.orgao, emissao: h.created_at, validade: "", situacao: h.situacao, arquivo_id: h.arquivo_id, codigo_autenticidade: "", sha256: h.sha256, origem: "", detalhe: h.detalhe, consulta: "", updated_at: h.created_at })}>Ver PDF desta emissão</button>}
+                  </li>
+                );
+              })}
+            </ol>
+          </div>
+        </div>
+      )}
+    </div>
+  );
+}
+
+function UploadModal({ item, company, onClose, onSaved }: {
+  item: CatalogItem; company: { cnpj: string; razaoSocial: string }; onClose: () => void; onSaved: () => void | Promise<void>;
+}) {
+  const [file, setFile] = useState<File | null>(null);
+  const [situacao, setSituacao] = useState<CertStatus>("negativa");
+  const [emissao, setEmissao] = useState(() => new Date().toISOString().slice(0, 10));
+  const [validade, setValidade] = useState(() => item.validadeDias ? new Date(Date.now() + item.validadeDias * 86400000).toISOString().slice(0, 10) : "");
+  const [codigo, setCodigo] = useState("");
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState("");
+
+  const submit = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!file) { setError("Selecione o PDF oficial."); return; }
+    setBusy(true); setError("");
+    try {
+      await uploadManualPdf({ company, item, file, situacao, emissao, validade, codigoAutenticidade: codigo.trim() });
+      await onSaved();
+    } catch (err) { setError(errMsg(err, "Falha ao enviar o PDF.")); } finally { setBusy(false); }
+  };
+
+  return (
+    <div className="fixed inset-0 z-[96] grid place-items-center bg-slate-950/60 p-4" role="dialog" aria-modal="true" aria-label="Enviar PDF oficial">
+      <form onSubmit={submit} className="w-full max-w-lg space-y-4 rounded-2xl bg-white p-6 shadow-2xl">
+        <div className="flex items-start justify-between gap-3">
+          <div><h3 className="text-lg font-black text-[#07182d]">Enviar PDF oficial</h3><p className="text-xs text-slate-500">{item.nome} · {item.orgao}</p></div>
+          <button type="button" onClick={onClose} className="grid size-8 place-items-center rounded-lg hover:bg-slate-100" aria-label="Fechar"><X size={16} /></button>
+        </div>
+        {item.urlManual && <a href={item.urlManual} target="_blank" rel="noopener noreferrer" className="inline-flex items-center gap-1 text-xs font-bold text-blue-700 hover:underline"><ExternalLink size={12} />Abrir portal oficial para emitir</a>}
+        <label className="block text-sm font-bold text-slate-600">PDF
+          <input type="file" accept="application/pdf,.pdf" onChange={(e) => setFile(e.target.files?.[0] || null)} className="mt-1 block w-full text-xs" required />
+        </label>
+        <div className="grid gap-3 sm:grid-cols-2">
+          <label className="text-sm font-bold text-slate-600">Situação
+            <select className="input mt-1" value={situacao} onChange={(e) => setSituacao(e.target.value as CertStatus)}>
+              <option value="negativa">Negativa</option><option value="positiva_efeito_negativa">Positiva com efeitos de negativa</option>
+              <option value="positiva">Positiva</option><option value="emitida">Emitida (consulta/comprovante)</option>
+            </select>
+          </label>
+          <label className="text-sm font-bold text-slate-600">Código de autenticidade
+            <input className="input mt-1" value={codigo} onChange={(e) => setCodigo(e.target.value)} maxLength={120} placeholder="Opcional" />
+          </label>
+          <label className="text-sm font-bold text-slate-600">Emissão<input type="date" className="input mt-1" value={emissao} onChange={(e) => setEmissao(e.target.value)} required /></label>
+          <label className="text-sm font-bold text-slate-600">Validade<input type="date" className="input mt-1" value={validade} onChange={(e) => setValidade(e.target.value)} /></label>
+        </div>
+        {item.validadeDias && <p className="text-[11px] text-slate-500">Validade sugerida: {item.validadeDias} dias. Confira a data impressa na certidão.</p>}
+        {error && <p role="alert" className="text-sm font-semibold text-rose-700">{error}</p>}
+        <div className="flex justify-end gap-2">
+          <button type="button" onClick={onClose} className="rounded-xl border border-slate-200 px-4 py-2 text-sm font-bold text-slate-600">Cancelar</button>
+          <button type="submit" disabled={busy} className="inline-flex items-center gap-2 rounded-xl bg-[#102a43] px-5 py-2 text-sm font-black text-white disabled:opacity-60">{busy && <Loader2 size={14} className="animate-spin" />}Salvar</button>
+        </div>
+      </form>
     </div>
   );
 }
