@@ -68,7 +68,7 @@ async function emitir(tipo, cnpj) {
   const b = await getBrowser();
   const context = await b.newContext({ acceptDownloads: true, locale: "pt-BR", viewport: { width: 1280, height: 860 } });
 
-  return await new Promise(async (resolve, reject) => {
+  return await new Promise((resolve, reject) => { (async () => {
     let done = false;
     const finish = async (err, result) => {
       if (done) return;
@@ -160,7 +160,7 @@ async function emitir(tipo, cnpj) {
     } catch (e) {
       finish(Object.assign(new Error("Não foi possível abrir o portal: " + e.message.split("\n")[0]), { status: 502 }));
     }
-  });
+  })().catch(reject); });
 }
 
 function send(res, origin, status, body) {

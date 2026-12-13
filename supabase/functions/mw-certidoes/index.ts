@@ -208,7 +208,17 @@ async function cron() {
   return { renewed, failed, alerts };
 }
 
+// Registra a URL desta função para o agendamento diário (pg_cron), sem URL fixa na migração.
+let urlRegistered = false;
+async function registerFunctionUrl() {
+  if (urlRegistered) return;
+  urlRegistered = true;
+  const url = Deno.env.get("SUPABASE_URL")!.replace(/\/$/, "") + "/functions/v1/mw-certidoes";
+  await db.from("cert_config").update({ function_url: url }).eq("id", 1).is("function_url", null);
+}
+
 Deno.serve(async (req) => {
+  registerFunctionUrl().catch(() => { urlRegistered = false; });
   if (req.method === "OPTIONS") return new Response("ok", { headers: cors });
   if (req.method !== "POST") return json({ error: "Método não permitido." }, 405);
   try {

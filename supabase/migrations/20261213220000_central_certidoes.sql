@@ -92,6 +92,8 @@ create index if not exists cert_notificacoes_owner on public.cert_notificacoes (
 create table if not exists public.cert_config (
   id int primary key check (id = 1),
   cron_token text not null default replace(gen_random_uuid()::text || gen_random_uuid()::text, '-', ''),
+  -- Preenchida automaticamente pela função mw-certidoes no primeiro acesso (SUPABASE_URL do próprio projeto).
+  function_url text,
   updated_at timestamptz not null default now()
 );
 insert into public.cert_config (id) values (1) on conflict (id) do nothing;
@@ -115,10 +117,13 @@ select cron.schedule(
   '17 9 * * *',
   $$
   select net.http_post(
-    url := 'https://qclawbwfrqcwtegkvkmy.supabase.co/functions/v1/mw-certidoes',
-    headers := jsonb_build_object('Content-Type', 'application/json', 'x-cron-token', (select cron_token from public.cert_config where id = 1)),
+    url := c.function_url,
+    headers := jsonb_build_object('Content-Type', 'application/json', 'x-cron-token', c.cron_token),
     body := '{"action":"cron"}'::jsonb,
     timeout_milliseconds := 120000
-  );
+  )
+  from public.cert_config c where c.id = 1 and c.function_url is not null;
   $$
 );
+
+alter table public.cert_config add column if not exists function_url text;
