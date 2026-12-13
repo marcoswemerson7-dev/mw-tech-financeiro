@@ -36,6 +36,17 @@ const ISSUERS = [
   { nome: "SICAF", orgao: "Compras.gov.br", categoria: "Cadastro", url: "https://www3.comprasnet.gov.br/sicaf-web/index.jsf" },
 ] as const;
 
+function validCnpj(value: string) {
+  const digits = value.replace(/\D/g, "");
+  if (digits.length !== 14 || /^(\d)\1+$/.test(digits)) return false;
+  const digit = (base: string, weights: number[]) => {
+    const sum = weights.reduce((total, weight, i) => total + Number(base[i]) * weight, 0);
+    return sum % 11 < 2 ? 0 : 11 - sum % 11;
+  };
+  return digit(digits, [5,4,3,2,9,8,7,6,5,4,3,2]) === Number(digits[12]) &&
+    digit(digits, [6,5,4,3,2,9,8,7,6,5,4,3,2]) === Number(digits[13]);
+}
+
 const fmt = (date?: string) => {
   if (!date) return "Sem data";
   const value = new Date(date + "T12:00:00");
@@ -51,6 +62,10 @@ function statusMeta(item: CompanyCertificate) {
 }
 
 export default function Certificates() {
+  const [cnpj, setCnpj] = useState("");
+  const [consulted, setConsulted] = useState("");
+  const [copied, setCopied] = useState(false);
+  const [consultError, setConsultError] = useState("");
   const [items, setItems] = useState<CompanyCertificate[]>([]);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
@@ -152,6 +167,39 @@ export default function Certificates() {
         </div>
         <button onClick={openNew} className="inline-flex min-h-11 items-center justify-center gap-2 rounded-xl bg-[#102a43] px-5 text-sm font-black text-white shadow-sm transition hover:bg-[#173b5e]"><Plus size={18}/>Nova certidão</button>
       </header>
+
+      <section className="rounded-2xl border border-slate-200 bg-white p-5 shadow-sm">
+        <h2 className="flex items-center gap-2 text-lg font-black text-[#07182d]"><ShieldCheck size={20}/>Central de Certidões por CNPJ</h2>
+        <p className="mt-1 text-sm text-slate-600">Prepare uma consulta aos emissores oficiais. A emissão é assistida: informe o CNPJ no portal e conclua eventuais verificações exigidas.</p>
+        <form className="mt-4 flex flex-wrap items-end gap-3" onSubmit={(event) => {
+          event.preventDefault();
+          setCopied(false);
+          if (!validCnpj(cnpj)) { setConsulted(""); setConsultError("Informe um CNPJ numérico válido."); return; }
+          setConsultError(""); setConsulted(cnpj.replace(/\D/g, ""));
+        }}>
+          <label className="text-sm font-bold text-slate-600">CNPJ
+            <input className="input mt-1" value={cnpj} onChange={(event) => { setCnpj(event.target.value); setConsulted(""); setCopied(false); }} placeholder="00.000.000/0001-00" maxLength={18} required/>
+          </label>
+          <button type="submit" className="rounded-xl bg-[#102a43] px-5 py-3 text-sm font-bold text-white">Consultar emissores</button>
+        </form>
+        {consultError && <p role="alert" className="mt-3 text-sm text-rose-700">{consultError}</p>}
+        {consulted && <div className="mt-4">
+          <div className="flex flex-wrap items-center gap-3 text-sm">
+            <strong>CNPJ: {consulted}</strong>
+            <button type="button" className="rounded-lg border border-slate-200 px-3 py-2" onClick={async () => {
+              try { await navigator.clipboard.writeText(consulted); setCopied(true); } catch { setConsultError("Não foi possível copiar. Selecione o CNPJ manualmente."); }
+            }}>{copied ? "Copiado" : "Copiar CNPJ"}</button>
+          </div>
+          <p className="my-3 text-xs text-slate-500">Nenhuma certidão foi emitida automaticamente. As consultas abaixo abrem os portais oficiais; confirme a jurisdição da empresa antes de solicitar documentos estaduais ou municipais.</p>
+          <div className="divide-y divide-slate-100 rounded-xl border border-slate-200">
+            {ISSUERS.map((issuer) => <div key={issuer.nome} className="flex flex-wrap items-center justify-between gap-3 p-3">
+              <div><strong className="text-sm">{issuer.nome}</strong><p className="text-xs text-slate-500">{issuer.orgao} · Emissão assistida</p></div>
+              <a href={issuer.url} target="_blank" rel="noopener noreferrer" className="inline-flex items-center gap-2 rounded-lg border border-slate-200 px-3 py-2 text-xs font-bold"><ExternalLink size={14}/>Abrir emissor</a>
+            </div>)}
+          </div>
+          <p className="mt-3 text-xs text-slate-500">A pasta existente é destinada à MW TECH. Não arquive documentos de terceiros nela até a separação por empresa estar implementada.</p>
+        </div>}
+      </section>
 
       <section className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
         {([
