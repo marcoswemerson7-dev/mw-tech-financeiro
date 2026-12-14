@@ -16,12 +16,13 @@
 
 import http from "node:http";
 
-const VERSION = "1.0.0";
+const VERSION = "1.0.1";
 const PORT = 47321;
 const TIMEOUT_MS = Number(process.env.MW_ASSIST_TIMEOUT_MS || 10 * 60 * 1000);
 const HEADLESS = process.env.MW_ASSIST_HEADLESS === "1"; // somente para testes automatizados
 const ALLOWED_ORIGINS = [
   /^https:\/\/mw-tech-financeiro\.vercel\.app$/,
+  /^https:\/\/control\.mwtechsistemas\.com\.br$/,
   /^https:\/\/mw-tech-financeiro-[a-z0-9-]+\.vercel\.app$/,
   /^http:\/\/localhost:\d+$/,
   /^http:\/\/127\.0\.0\.1:\d+$/,
@@ -101,33 +102,6 @@ async function emitir(tipo, cnpj) {
       });
     };
     context.on("page", watchPage);
-
-    // Captura 3 (portais que só exibem página): botão "Capturar esta página".
-    await context.exposeBinding("__mwCapturar", async ({ page }) => {
-      const html = await page.content();
-      const url = page.url();
-      const headless = await playwright.chromium.launch({ headless: true });
-      try {
-        const p = await headless.newPage();
-        await p.setContent(html.replace(/<head([^>]*)>/i, `<head$1><base href="${url}">`), { waitUntil: "load", timeout: 30000 }).catch(() => {});
-        const pdf = await p.pdf({ format: "A4", printBackground: true, margin: { top: "12mm", bottom: "12mm", left: "10mm", right: "10mm" } });
-        finish(null, { pdf: Buffer.from(pdf), fonte: "página oficial capturada de " + new URL(url).hostname });
-      } finally { await headless.close(); }
-    });
-    await context.addInitScript(() => {
-      window.addEventListener("DOMContentLoaded", () => {
-        if (window.top !== window) return;
-        const bar = document.createElement("div");
-        bar.style.cssText = "position:fixed;z-index:2147483647;right:12px;bottom:12px;background:#102a43;color:#fff;font:600 13px system-ui;padding:10px 12px;border-radius:12px;box-shadow:0 8px 30px rgba(0,0,0,.35);display:flex;gap:10px;align-items:center";
-        bar.innerHTML = '<span>MW TECH · Assistente: resolva o CAPTCHA e emita. O PDF é capturado automaticamente.</span>';
-        const btn = document.createElement("button");
-        btn.textContent = "Capturar esta página";
-        btn.style.cssText = "background:#d8a338;color:#07182d;border:0;border-radius:8px;padding:6px 10px;font-weight:800;cursor:pointer";
-        btn.onclick = () => { btn.textContent = "Capturando..."; window.__mwCapturar(); };
-        bar.appendChild(btn);
-        document.body.appendChild(bar);
-      });
-    });
 
     // Preenchimento automático do CNPJ: tenta a cada segundo em todas as páginas/frames.
     const filled = new WeakSet();
