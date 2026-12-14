@@ -37,6 +37,15 @@ const dateTimeBR = (iso?: string) => {
 };
 const errMsg = (e: unknown, fallback: string) => (e instanceof Error ? e.message : fallback);
 
+type RecentCompany = { cnpj: string; razaoSocial: string; municipio: string; uf: string; consultedAt: string };
+const RECENT_KEY = "mw-certidoes-recent-companies-v1";
+function readRecent(): RecentCompany[] {
+  try {
+    const raw = JSON.parse(localStorage.getItem(RECENT_KEY) || "[]");
+    return Array.isArray(raw) ? raw.filter((x) => x && typeof x.cnpj === "string" && isValidCnpj(x.cnpj) && typeof x.razaoSocial === "string" && typeof x.consultedAt === "string").slice(0, 100) : [];
+  } catch { return []; }
+}
+
 type Live = Record<string, EmitResult & { pendingArchive?: boolean }>;
 type ViewerDoc = { nome: string; orgao: string; cnpj: string; emissao: string; situacao: CertStatus; sha256: string; codigo: string; pendente?: boolean };
 type Viewer = { url: string; name: string; doc: ViewerDoc } | null;
@@ -73,6 +82,9 @@ function bucketOf(doc: StoredDocument) {
 }
 
 export default function Certificates() {
+  const [recent, setRecent] = useState<RecentCompany[]>(readRecent);
+  const [recentSearch, setRecentSearch] = useState("");
+  const [showAllRecent, setShowAllRecent] = useState(false);
   const [cnpjInput, setCnpjInput] = useState("");
   const [inputError, setInputError] = useState("");
   const [company, setCompany] = useState<Company | null>(null);
@@ -115,6 +127,7 @@ export default function Certificates() {
 
   const consult = async (value: string) => {
     const digits = value.replace(/\D/g, "");
+    if (loading || emittingAll || bulkBusy || Object.values(live).some((x) => x.status === "consultando")) return;
     if (!isValidCnpj(digits)) { setInputError("Informe um CNPJ válido."); return; }
     setInputError(""); setError(""); setNotice(""); setLoading(true); setLive({}); setDocs([]); setHistory([]);
     livePdfs.current.clear();
@@ -124,7 +137,14 @@ export default function Certificates() {
       setCompany(data.company);
       setCatalog(data.catalog);
       if (data.warning) setNotice(data.warning + " Os emissores estaduais e municipais dependem desses dados.");
-      if (data.company) void saveCompany(data.company).catch(() => undefined);
+      if (data.company) {
+        const found = data.company;
+        const item: RecentCompany = { cnpj: digits, razaoSocial: found.razaoSocial, municipio: found.municipio, uf: found.uf, consultedAt: new Date().toISOString() };
+        const updated = [item, ...readRecent().filter((x) => x.cnpj !== digits)].slice(0, 100);
+        setRecent(updated);
+        try { localStorage.setItem(RECENT_KEY, JSON.stringify(updated)); } catch { /* mantém a lista na sessão */ }
+        void saveCompany(found).catch(() => undefined);
+      }
       await reloadArchive(digits);
     } catch (e) {
       setError(errMsg(e, "Não foi possível consultar o CNPJ."));
@@ -132,6 +152,17 @@ export default function Certificates() {
     } finally { setLoading(false); }
   };
 
+  const savedCompanies = useMemo(() => {
+    const map = new Map<string, RecentCompany>();
+    for (const row of overview.companies) map.set(row.cnpj, { ...row, consultedAt: "" });
+    for (const row of recent) map.set(row.cnpj, row);
+    return Array.from(map.values()).sort((a, b) => b.consultedAt.localeCompare(a.consultedAt) || a.razaoSocial.localeCompare(b.razaoSocial));
+  }, [overview.companies, recent]);
+  const recentFiltered = savedCompanies.filter((row) => {
+    const q = recentSearch.trim().toLocaleLowerCase("pt-BR");
+    return !q || [row.razaoSocial, maskCnpj(row.cnpj), row.cnpj, row.municipio, row.uf].join(" ").toLocaleLowerCase("pt-BR").includes(q);
+  });
+  const switchingBlocked = loading || emittingAll || Boolean(bulkBusy) || Object.values(live).some((x) => x.status === "consultando");
   const docByTipo = useMemo(() => new Map(docs.map((d) => [d.tipo, d])), [docs]);
 
   const rowStatus = (item: CatalogItem): CertStatus => {
@@ -356,20 +387,12 @@ export default function Certificates() {
       <section className="rounded-2xl border border-slate-200 bg-white p-5 shadow-sm">
         <form className="flex flex-wrap items-end gap-3" onSubmit={(e) => { e.preventDefault(); void consult(cnpjInput); }}>
           <label className="text-sm font-bold text-slate-600">CNPJ
-            <input className="input mt-1 w-56 font-mono" inputMode="numeric" value={cnpjInput} disabled={loading}
+            <input className="input mt-1 w-56 font-mono" inputMode="numeric" value={cnpjInput} disabled={switchingBlocked}
               onChange={(e) => { setCnpjInput(maskCnpj(e.target.value)); setInputError(""); }} placeholder="00.000.000/0000-00" maxLength={18} required aria-invalid={Boolean(inputError)} />
           </label>
-          <button type="submit" disabled={loading} className="inline-flex min-h-11 items-center gap-2 rounded-xl bg-[#102a43] px-5 text-sm font-black text-white hover:bg-[#173b5e] disabled:opacity-60">
+          <button type="submit" disabled={switchingBlocked} className="inline-flex min-h-11 items-center gap-2 rounded-xl bg-[#102a43] px-5 text-sm font-black text-white hover:bg-[#173b5e] disabled:opacity-60">
             {loading ? <Loader2 size={16} className="animate-spin" /> : <Search size={16} />}Consultar
           </button>
-          {overview.companies.length > 0 && (
-            <label className="text-sm font-bold text-slate-600">Empresas consultadas
-              <select className="input mt-1 w-72" value="" onChange={(e) => e.target.value && void consult(e.target.value)}>
-                <option value="">Selecionar…</option>
-                {overview.companies.map((c) => <option key={c.cnpj} value={c.cnpj}>{c.razaoSocial || maskCnpj(c.cnpj)} — {maskCnpj(c.cnpj)}</option>)}
-              </select>
-            </label>
-          )}
         </form>
         {inputError && <p role="alert" className="mt-2 text-sm text-rose-700">{inputError}</p>}
         {notice && <p className="mt-3 rounded-lg bg-amber-50 p-2 text-xs font-semibold text-amber-800">{notice}</p>}
@@ -477,6 +500,18 @@ export default function Certificates() {
           </p>
         </section>
       )}
+
+      <section className="overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-sm">
+        <div className="flex flex-wrap items-center justify-between gap-3 border-b border-slate-100 p-4">
+          <div><h2 className="flex items-center gap-2 text-base font-black text-[#07182d]"><History size={17} />Empresas consultadas <span className="text-xs font-semibold text-slate-500">({savedCompanies.length})</span></h2><p className="mt-1 text-xs text-slate-500">Selecione uma empresa para consultar novamente. Consultas recentes ficam salvas neste navegador.</p></div>
+          <label className="flex items-center gap-2 rounded-lg border border-slate-200 px-3 py-2"><Search size={15} /><input value={recentSearch} onChange={(e) => setRecentSearch(e.target.value)} placeholder="Buscar razão social ou CNPJ" className="min-w-0 bg-transparent text-sm outline-none" /></label>
+        </div>
+        <div className="divide-y divide-slate-100">
+          {(showAllRecent ? recentFiltered : recentFiltered.slice(0, 5)).map((row) => <div key={row.cnpj} className="flex flex-wrap items-center gap-3 px-4 py-3"><Building2 size={18} className="shrink-0 text-slate-500" /><div className="min-w-0 flex-1"><p className="text-sm font-bold text-[#07182d]">{row.razaoSocial || maskCnpj(row.cnpj)}</p><p className="text-xs text-slate-500">{maskCnpj(row.cnpj)}{row.municipio && " · " + row.municipio + "/" + row.uf}</p></div><span className="text-xs text-slate-500">{row.consultedAt ? "Última consulta: " + dateTimeBR(row.consultedAt) : "Empresa arquivada"}</span><button type="button" disabled={switchingBlocked} onClick={() => void consult(row.cnpj)} className="inline-flex items-center gap-1.5 rounded-lg border border-slate-200 px-3 py-2 text-xs font-bold text-[#102a43] disabled:opacity-40"><Search size={14} />Consultar</button></div>)}
+          {!recentFiltered.length && <p className="p-4 text-center text-sm text-slate-500">{savedCompanies.length ? "Nenhuma empresa encontrada." : "As empresas identificadas nas próximas consultas aparecerão aqui automaticamente."}</p>}
+        </div>
+        {recentFiltered.length > 5 && <button type="button" onClick={() => setShowAllRecent((v) => !v)} className="w-full border-t border-slate-100 p-3 text-xs font-bold text-[#102a43]">{showAllRecent ? "Mostrar menos" : "Ver todas as empresas (" + recentFiltered.length + ")"}</button>}
+      </section>
 
       <section className="rounded-2xl border border-slate-200 bg-white p-5 shadow-sm">
         <button type="button" onClick={() => setShowLegacy((v) => !v)} className="text-sm font-black text-[#102a43] hover:underline">
