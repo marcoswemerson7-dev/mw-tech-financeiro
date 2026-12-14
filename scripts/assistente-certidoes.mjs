@@ -5,18 +5,20 @@
 //   1. abre o portal oficial num Chrome/Chromium VISÍVEL;
 //   2. preenche o CNPJ automaticamente assim que o campo aparece;
 //   3. espera VOCÊ resolver o CAPTCHA / login gov.br e clicar em emitir;
-//   4. captura o PDF oficial que o portal entregar (download ou aba com PDF)
-//      — ou, em portais que só mostram uma página, o botão "Capturar esta página" gera o PDF dela;
+//   4. captura o PDF oficial que o portal entregar (download ou aba com PDF);
+//      no Cartão CNPJ (que não tem PDF, só o botão "Imprimir" da Receita), intercepta essa
+//      impressão oficial e salva o comprovante exatamente como a Receita o imprime;
 //   5. devolve o PDF para a Central, que o arquiva no Supabase com SHA-256 e histórico.
 // Nenhum CAPTCHA, login ou certificado digital é contornado: quem resolve é você.
 //
-// Uso:  npm i -D playwright && npx playwright install chromium   (uma vez)
-//       node scripts/assistente-certidoes.mjs
+// Uso:  npm install && npx playwright install chromium   (uma vez)
+//       npm run certidoes:assistente
+// No Windows: scripts\windows\instalar-assistente.cmd instala tudo e cria o atalho na área de trabalho.
 // Escuta somente em 127.0.0.1:47321 e só aceita pedidos das origens do MW TECH CONTROL.
 
 import http from "node:http";
 
-const VERSION = "1.0.1";
+const VERSION = "1.1.0";
 const PORT = 47321;
 const TIMEOUT_MS = Number(process.env.MW_ASSIST_TIMEOUT_MS || 10 * 60 * 1000);
 const HEADLESS = process.env.MW_ASSIST_HEADLESS === "1"; // somente para testes automatizados
@@ -32,7 +34,12 @@ const ALLOWED_ORIGINS = [
 const CNPJ_FIELDS = ['input[formcontrolname="niContribuinte"]', "input#Cnpj", 'input[name="cnpj" i]', 'input[id*="cnpj" i]', 'input[name*="cnpj" i]', 'input[placeholder*="CNPJ" i]', 'input[formcontrolname*="cnpj" i]'];
 const PORTAIS = {
   federal: { nome: "Certidão Federal (RFB/PGFN)", url: "https://servicos.receitafederal.gov.br/servico/certidoes/#/home/cnpj" },
-  cartao_cnpj: { nome: "Cartão CNPJ", url: "https://solucoes.receita.fazenda.gov.br/servicos/cnpjreva/cnpjreva_solicitacao.asp", fields: ['input[name="cnpj"]', 'input[type="text"]'] },
+  // O Cartão CNPJ não é entregue em PDF: o comprovante é uma página com botão "Imprimir" (window.print).
+  // printCapture: a impressão oficial é interceptada e salva em PDF, somente se a página for o comprovante deste CNPJ.
+  cartao_cnpj: {
+    nome: "Cartão CNPJ", url: "https://solucoes.receita.fazenda.gov.br/servicos/cnpjreva/cnpjreva_solicitacao.asp", fields: ['input[name="cnpj"]', 'input[type="text"]'],
+    printCapture: { hosts: [/(^|\.)receita\.fazenda\.gov\.br$/], marker: /COMPROVANTE\s+DE\s+INSCRI[CÇ][AÃ]O\s+E\s+DE\s+SITUA[CÇ][AÃ]O\s+CADASTRAL/i },
+  },
   cndt: { nome: "CNDT", url: "https://cndt-certidao.tst.jus.br/inicio.faces" },
   fgts: { nome: "CRF FGTS", url: "https://consulta-crf.caixa.gov.br/consultacrf/pages/consultaEmpregador.jsf" },
   simples: { nome: "Simples Nacional", url: "https://consopt.www8.receita.fazenda.gov.br/consultaoptantes" },
@@ -58,6 +65,28 @@ async function getBrowser() {
   return browser;
 }
 
+// O Chromium visível não gera PDF (page.pdf só funciona sem janela). Para salvar a impressão oficial,
+// o DOM já renderizado do comprovante é reproduzido num Chromium invisível, no mesmo endereço e com os
+// mesmos cookies, com JavaScript desligado (nada é reenviado ao portal), e impresso com o CSS de impressão da Receita.
+let printBrowser = null;
+async function printToPdf(frame, context) {
+  if (!printBrowser?.isConnected()) {
+    try { printBrowser = await playwright.chromium.launch({ headless: true, channel: "chromium" }); }
+    catch { printBrowser = await playwright.chromium.launch({ headless: true }); }
+  }
+  const url = frame.url();
+  const html = await frame.content();
+  const ctx = await printBrowser.newContext({ storageState: await context.storageState(), javaScriptEnabled: false, locale: "pt-BR" });
+  try {
+    const page = await ctx.newPage();
+    let served = false;
+    await page.route((u) => !served && u.href === url, (route) => { served = true; return route.fulfill({ status: 200, contentType: "text/html; charset=utf-8", body: html }); });
+    await page.goto(url, { waitUntil: "load", timeout: 30000 });
+    await page.emulateMedia({ media: "print" });
+    return await page.pdf({ format: "A4", printBackground: true, preferCSSPageSize: true });
+  } finally { await ctx.close().catch(() => {}); }
+}
+
 const isPdf = (buf) => buf && buf.length > 5 && buf.subarray(0, 5).toString("latin1") === "%PDF-";
 const maskCnpj = (d) => d.replace(/^(\d{2})(\d{3})(\d{3})(\d{4})(\d{2})$/, "$1.$2.$3/$4-$5");
 
@@ -77,9 +106,9 @@ async function emitir(tipo, cnpj) {
       clearTimeout(timer);
       clearInterval(filler);
       if (err) reject(err); else resolve(result);
-      setTimeout(() => context.close().catch(() => {}), err ? 0 : 4000);
+      setTimeout(() => context.close().catch(() => {}), err ? 0 : 6000);
     };
-    const timer = setTimeout(() => finish(Object.assign(new Error("Tempo esgotado (10 min) sem PDF emitido."), { status: 408 })), TIMEOUT_MS);
+    const timer = setTimeout(() => finish(Object.assign(new Error(`Tempo esgotado (${Math.round(TIMEOUT_MS / 60000)} min) sem PDF emitido.`), { status: 408 })), TIMEOUT_MS);
 
     // Captura 1: download de arquivo PDF.
     const watchPage = (page) => {
@@ -102,6 +131,35 @@ async function emitir(tipo, cnpj) {
       });
     };
     context.on("page", watchPage);
+
+    // Captura 3 (Cartão CNPJ): impressão oficial. window.print() é redirecionado para o assistente,
+    // que confere se a página é o comprovante da Receita para ESTE CNPJ antes de salvar.
+    if (portal.printCapture) {
+      const pc = portal.printCapture;
+      await context.exposeBinding("__mwCapturarImpressao", async ({ frame }) => {
+        try {
+          const host = new URL(frame.url()).hostname;
+          if (!pc.hosts.some((re) => re.test(host))) return "origem";
+          const texto = await frame.evaluate(() => document.body?.innerText || "");
+          if (!pc.marker.test(texto)) return "nao_comprovante";
+          if (!texto.replace(/\D/g, "").includes(cnpj)) { console.log(`[${tipo}] Comprovante de outro CNPJ: não capturado.`); return "outro_cnpj"; }
+          const pdf = await printToPdf(frame, context);
+          if (!isPdf(pdf)) return "falha";
+          finish(null, { pdf, fonte: "impressão oficial do Cartão CNPJ (" + host + ")" });
+          return "ok";
+        } catch (e) {
+          console.error(`[${tipo}] Falha ao salvar a impressão: ${e.message.split("\n")[0]}`);
+          return "falha";
+        }
+      });
+      await context.addInitScript(() => {
+        const original = window.print.bind(window);
+        window.print = () => {
+          // Se não for o comprovante deste CNPJ, a impressão normal do navegador segue.
+          window.__mwCapturarImpressao().then((r) => { if (r !== "ok") original(); }, () => original());
+        };
+      });
+    }
 
     // Preenchimento automático do CNPJ: tenta a cada segundo em todas as páginas/frames.
     const filled = new WeakSet();
@@ -182,6 +240,19 @@ const server = http.createServer(async (req, res) => {
   }
   return send(res, origin, 404, { error: "Rota inexistente." });
 });
+
+server.on("error", (e) => {
+  if (e.code === "EADDRINUSE") console.error(`A porta ${PORT} já está em uso: o assistente provavelmente já está aberto em outra janela.`);
+  else console.error(e.message);
+  process.exit(1);
+});
+
+// Fechar a janela/Ctrl+C encerra também os navegadores abertos pelo assistente.
+const shutdown = async () => {
+  await Promise.allSettled([browser?.close(), printBrowser?.close()]);
+  process.exit(0);
+};
+for (const sig of ["SIGINT", "SIGTERM", "SIGHUP", "SIGBREAK"]) process.on(sig, shutdown);
 
 server.listen(PORT, "127.0.0.1", () => {
   console.log(`Assistente de Certidões MW TECH v${VERSION} em http://127.0.0.1:${PORT}`);
