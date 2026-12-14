@@ -50,11 +50,11 @@ type Live = Record<string, EmitResult & { pendingArchive?: boolean }>;
 type ViewerDoc = { nome: string; orgao: string; cnpj: string; emissao: string; situacao: CertStatus; sha256: string; codigo: string; pendente?: boolean };
 type Viewer = { url: string; name: string; doc: ViewerDoc } | null;
 
-function StatusPill({ status }: { status: CertStatus }) {
+function StatusPill({ status, assisted = false }: { status: CertStatus; assisted?: boolean }) {
   return (
     <span className={`inline-flex items-center gap-1 whitespace-nowrap rounded-full border px-2 py-0.5 text-[11px] font-black ${STATUS_CLS[status]}`}>
       {status === "consultando" && <Loader2 size={11} className="animate-spin" />}
-      {STATUS_LABEL[status]}
+      {status === "intervencao" ? (assisted ? "Emissão assistida" : "Emissão manual necessária") : STATUS_LABEL[status]}
     </span>
   );
 }
@@ -113,7 +113,15 @@ export default function Certificates() {
     try { setOverview(await getOverview()); setArchiveWarning(""); }
     catch (e) { setArchiveWarning(errMsg(e, "Arquivo de certidões indisponível.")); }
   }, []);
-  useEffect(() => { void refreshOverview(); void detectAssistant().then(setAssistant); }, [refreshOverview]);
+  useEffect(() => { void refreshOverview(); }, [refreshOverview]);
+  useEffect(() => {
+    let active = true;
+    const check = async () => { const info = await detectAssistant(); if (active) setAssistant(info); };
+    void check();
+    const timer = window.setInterval(() => { void check(); }, 5000);
+    window.addEventListener("focus", check);
+    return () => { active = false; window.clearInterval(timer); window.removeEventListener("focus", check); };
+  }, []);
   useEffect(() => () => { if (viewer) URL.revokeObjectURL(viewer.url); }, [viewer]);
 
   const reloadArchive = useCallback(async (digits: string) => {
@@ -330,11 +338,11 @@ export default function Certificates() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [catalog, docs, live]);
 
-  const regularidade = companyKpis.vencida || catalog.some((c) => rowStatus(c) === "positiva")
-    ? { label: "Irregular", cls: "bg-rose-50 text-rose-700 border-rose-200" }
-    : companyKpis.vencendo || companyKpis.pendente || companyKpis.intervencao
-      ? { label: "Regular com pendências", cls: "bg-amber-50 text-amber-800 border-amber-200" }
-      : { label: "Regular", cls: "bg-emerald-50 text-emerald-700 border-emerald-200" };
+  const regularidade = catalog.some((c) => rowStatus(c) === "positiva")
+    ? { label: "Registro positivo identificado", cls: "bg-rose-50 text-rose-700 border-rose-200" }
+    : companyKpis.vencida || companyKpis.vencendo || companyKpis.pendente || companyKpis.intervencao
+      ? { label: "Regularidade em verificação", cls: "bg-amber-50 text-amber-800 border-amber-200" }
+      : { label: "Documentos consultados sem pendências", cls: "bg-emerald-50 text-emerald-700 border-emerald-200" };
 
   const globalKpis = useMemo(() => {
     const k = { regular: 0, vencida: 0, vencendo: 0, pendente: 0, intervencao: 0 };
@@ -360,6 +368,7 @@ export default function Certificates() {
           <Bot size={13} />{assistant ? `Assistente de emissão conectado (v${assistant.version})` : "Assistente de emissão não detectado"}
         </span>
       </header>
+      <div className="rounded-xl border border-slate-200 bg-white px-4 py-3 text-xs text-slate-600">Certidões ainda não emitidas, vencidas ou indisponíveis não comprovam irregularidade fiscal. {assistant ? "Emissão assistida disponível nos portais suportados: resolva a verificação humana e confira o PDF recebido." : "Para preencher o CNPJ e capturar PDFs automaticamente nos portais suportados, inicie o assistente local (npm run certidoes:assistente). A conexão será detectada automaticamente."}</div>
 
       {overview.documents.length > 0 && (
         <section aria-label="Painel de regularidade" className="grid gap-2 sm:grid-cols-3 xl:grid-cols-5">
@@ -367,7 +376,7 @@ export default function Certificates() {
           <Kpi label="Vencidas" value={globalKpis.vencida} tone="text-rose-700" />
           <Kpi label="Vencem em 30 dias" value={globalKpis.vencendo} tone="text-amber-700" />
           <Kpi label="Pendentes" value={globalKpis.pendente} tone="text-slate-700" />
-          <Kpi label="Intervenção manual" value={globalKpis.intervencao} tone="text-amber-800" />
+          <Kpi label="Emissão manual/assistida" value={globalKpis.intervencao} tone="text-amber-800" />
         </section>
       )}
 
@@ -423,7 +432,7 @@ export default function Certificates() {
               <span className="rounded-full bg-rose-50 px-2.5 py-1 text-rose-700">{companyKpis.vencida} vencida(s)</span>
               <span className="rounded-full bg-amber-50 px-2.5 py-1 text-amber-800">{companyKpis.vencendo} vencendo</span>
               <span className="rounded-full bg-slate-100 px-2.5 py-1 text-slate-600">{companyKpis.pendente} pendente(s)</span>
-              <span className="rounded-full bg-amber-50 px-2.5 py-1 text-amber-800">{companyKpis.intervencao} com intervenção</span>
+              <span className="rounded-full bg-amber-50 px-2.5 py-1 text-amber-800">{companyKpis.intervencao} com emissão manual/assistida</span>
             </div>
             <div className="flex flex-wrap gap-2">
               <button type="button" onClick={() => void emitAll()} disabled={emittingAll} className="inline-flex min-h-9 items-center gap-1.5 rounded-lg bg-[#102a43] px-3 text-xs font-black text-white disabled:opacity-60">
@@ -477,12 +486,12 @@ export default function Certificates() {
                           ? <>{dateBR(doc.validade)}{days !== null && <span className={`block text-[10px] ${days < 0 ? "text-rose-600" : days <= 30 ? "text-amber-700" : "text-slate-400"}`}>{days < 0 ? `vencida há ${-days}d` : `${days} dia(s)`}</span>}</>
                           : emissao ? <span className="text-slate-400" title="Documento sem validade oficial: reconsulta periódica">Sem validade oficial</span> : "—"}
                       </td>
-                      <td className="px-3 py-2.5"><StatusPill status={status} /></td>
+                      <td className="px-3 py-2.5"><StatusPill status={status} assisted={canAssist} /></td>
                       <td className="px-4 py-2.5">
                         <div className="flex justify-end gap-1.5">
                           {canAuto && <button type="button" disabled={busy || emittingAll} onClick={() => void runEmit([item.id])} className="inline-flex h-8 items-center gap-1 rounded-lg border border-slate-200 px-2.5 text-xs font-bold text-[#102a43] hover:bg-slate-50 disabled:opacity-50"><PlayCircle size={13} />Emitir</button>}
                           {canAssist && <button type="button" disabled={busy} onClick={() => void runAssisted(item)} title="Abre o portal no seu computador, preenche o CNPJ e captura o PDF após você resolver o CAPTCHA" className="inline-flex h-8 items-center gap-1 rounded-lg border border-emerald-200 bg-emerald-50 px-2.5 text-xs font-bold text-emerald-800 hover:bg-emerald-100 disabled:opacity-50"><Bot size={13} />Emitir assistido</button>}
-                          {!canAuto && !canAssist && item.urlManual && <a href={item.urlManual} target="_blank" rel="noopener noreferrer" title="Emitir no portal oficial" className="inline-flex h-8 items-center gap-1 rounded-lg border border-slate-200 px-2.5 text-xs font-bold text-[#102a43] hover:bg-slate-50"><ExternalLink size={13} />Emitir</a>}
+                          {!canAuto && !canAssist && item.urlManual && <a href={item.urlManual} target="_blank" rel="noopener noreferrer" title="Emitir manualmente no portal oficial" className="inline-flex h-8 items-center gap-1 rounded-lg border border-slate-200 px-2.5 text-xs font-bold text-[#102a43] hover:bg-slate-50"><ExternalLink size={13} />Emitir manualmente</a>}
                           <button type="button" disabled={!hasPdf(item)} onClick={() => void viewRow(item)} title="Visualizar" aria-label={`Visualizar ${item.nome}`} className="grid size-8 place-items-center rounded-lg border border-slate-200 text-slate-700 hover:bg-slate-50 disabled:opacity-30"><Eye size={14} /></button>
                           <button type="button" disabled={!hasPdf(item)} onClick={() => void downloadRow(item)} title="Download" aria-label={`Baixar ${item.nome}`} className="grid size-8 place-items-center rounded-lg border border-slate-200 text-slate-700 hover:bg-slate-50 disabled:opacity-30"><Download size={14} /></button>
                           {!canAuto && <button type="button" onClick={() => setUploadFor(item)} title="Enviar PDF oficial" aria-label={`Enviar PDF de ${item.nome}`} className="grid size-8 place-items-center rounded-lg border border-slate-200 text-[#c99125] hover:bg-amber-50"><UploadCloud size={14} /></button>}
