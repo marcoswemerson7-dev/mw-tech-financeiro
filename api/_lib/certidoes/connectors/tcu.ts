@@ -19,7 +19,7 @@ import type { CertStatus, Connector, ConnectorResult } from "../types.js";
  * O documento é uma consulta pontual: não traz prazo de validade nem código de controle.
  */
 
-type TcuItem = { emissor?: string; tipo?: string; descricao?: string; situacao?: string; observacao?: string | null; linkConsultaManual?: string };
+type TcuItem = { dataHoraEmissao?: string; emissor?: string; tipo?: string; descricao?: string; situacao?: string; observacao?: string | null; linkConsultaManual?: string };
 
 export function mapSituacao(situacao: string | undefined): CertStatus {
   const s = String(situacao || "").toUpperCase();
@@ -29,6 +29,17 @@ export function mapSituacao(situacao: string | undefined): CertStatus {
 }
 
 const label = (situacao?: string) => String(situacao || "não informada").replace(/_/g, " ").toLowerCase();
+
+function officialDate(raw: unknown): string | undefined {
+  const valid = (ms: number) => Number.isFinite(ms) && ms >= Date.UTC(2000, 0, 1) && ms <= Date.now() + 86400000;
+  if (typeof raw === "number" || (typeof raw === "string" && /^\d+$/.test(raw))) {
+    const n = Number(raw);
+    const ms = n < 100000000000 ? n * 1000 : n;
+    if (valid(ms)) return new Date(ms).toISOString();
+  }
+  // Datas das bases consultadas não equivalem à geração do PDF consolidado.
+  return undefined;
+}
 
 export const tcuConnector: Connector = {
   id: "tcu",
@@ -42,7 +53,7 @@ export const tcuConnector: Connector = {
     );
     if (!response.ok) throw new UpstreamError(`TCU recusou a consulta (HTTP ${response.status}).`, response.status, false);
     const data = await response.json() as {
-      certidaoPDF?: string; cnpj?: string; razaoSocial?: string; dataHoraGeracaoInMillis?: number;
+      certidaoPDF?: string; cnpj?: string; razaoSocial?: string; dataHoraGeracaoInMillis?: number | string;
       seCnpjEncontradoNaBaseTcu?: boolean; certidoes?: TcuItem[];
     };
     if (onlyDigits(data.cnpj).padStart(14, "0") !== cnpj) throw new UpstreamError("O CNPJ retornado pelo TCU não confere com o consultado.", 502, false);
@@ -51,16 +62,16 @@ export const tcuConnector: Connector = {
 
     const pdf = Buffer.from(bytes).toString("base64");
     const hash = sha256(bytes);
-    const emissao = new Date(typeof data.dataHoraGeracaoInMillis === "number" ? data.dataHoraGeracaoInMillis : Date.now()).toISOString();
+    const emissao = officialDate(data.dataHoraGeracaoInMillis);
     const items = Array.isArray(data.certidoes) ? data.certidoes : [];
     const find = (tipo: string) => items.find((i) => String(i.tipo || "").toUpperCase() === tipo);
     const common = { emissao, tentativas: attempts, duracaoMs: Date.now() - started };
 
     const statuses = items.map((i) => mapSituacao(i.situacao));
-    const overall: CertStatus = !items.length ? "emitida"
+    const overall: CertStatus = !items.length ? "indisponivel"
       : statuses.includes("positiva") ? "positiva"
-      : statuses.every((s) => s === "negativa") ? "negativa"
-      : "emitida";
+      : statuses.every((s) => s === "negativa") && ["INIDÔNEOS", "CNIA", "CEIS", "CNEP"].every((key) => items.some((i) => String(i.tipo || "").toUpperCase() === key)) ? "negativa"
+      : "indisponivel";
     const resumo = items.map((i) => `${i.emissor || ""} ${i.tipo || ""}: ${label(i.situacao)}`.trim()).join(" · ");
 
     const results: ConnectorResult[] = [{
