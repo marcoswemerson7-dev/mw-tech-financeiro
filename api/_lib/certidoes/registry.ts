@@ -54,9 +54,16 @@ export async function emit(cnpj: string, company: Company | null, tipos: string[
   const byTipo = new Map<string, ConnectorResult>();
   for (const result of batches.flat()) byTipo.set(result.tipo, result);
 
-  return defs.map((def) => {
+  const selected = defs.map((def) => {
     const produced = byTipo.get(def.id);
     if (!produced) return manualResult(def);
     return { ...produced, urlManual: produced.urlManual || def.urlManual };
   });
+  // CEIS/CNEP reutilizam o PDF consolidado. Inclua o documento de origem mesmo na emissão individual.
+  for (const result of [...selected]) {
+    if (!result.pdfDe || selected.some((x) => x.tipo === result.pdfDe)) continue;
+    const source = byTipo.get(result.pdfDe);
+    if (source?.pdf) selected.unshift(source);
+  }
+  return selected;
 }
