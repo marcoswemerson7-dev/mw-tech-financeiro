@@ -20,6 +20,10 @@ function parse(raw:string,name:string):Entry|null {
 }
 const root:Entry={id:ROOT,name:"MW TECH — Documentos",kind:"folder",preview:"https://drive.google.com/embeddedfolderview?id="+ROOT+"#list"};
 export default function FinancialDocuments(){
+ const [draft,setDraft]=useState({tomador:"",documento:"",valor:"",competencia:"",descricao:""});
+ const [review,setReview]=useState(false);
+ const validDraft=draft.tomador.trim().length>0 && /^\d{14}$/.test(draft.documento.replace(/\D/g,"")) && /^\d+(?:[.,]\d{1,2})?$/.test(draft.valor) && Number(draft.valor.replace(",","."))>0 && Boolean(draft.competencia) && draft.descricao.trim().length>0;
+
  const [items,setItems]=useState<Entry[]>(()=>{try{const raw=JSON.parse(localStorage.getItem(KEY)||"[]");return Array.isArray(raw)?raw.flatMap(x=>{const p=parse(String(x.url||""),String(x.name||""));return p?[{...p}]:[];}):[];}catch{return [];}});
  const [links,setLinks]=useState<{name:string;url:string}[]>(()=>{try{const raw=JSON.parse(localStorage.getItem(KEY)||"[]");return Array.isArray(raw)?raw.filter(x=>typeof x?.name==="string"&&typeof x?.url==="string"):[];}catch{return [];}});
  const [viewer,setViewer]=useState<Entry|null>(null),[full,setFull]=useState(false),[refresh,setRefresh]=useState(0),[name,setName]=useState(""),[link,setLink]=useState(""),[search,setSearch]=useState(""),[notice,setNotice]=useState(""),[download,setDownload]=useState("");
@@ -31,6 +35,15 @@ export default function FinancialDocuments(){
  const visible=items.filter(x=>x.name.toLocaleLowerCase("pt-BR").includes(search.toLocaleLowerCase("pt-BR")));
  return <div className="space-y-5 pb-8">
  <div><p className="text-xs font-semibold uppercase tracking-widest text-slate-500">MW TECH — Financeiro</p><h1 className="mt-1 text-2xl font-semibold text-slate-900">Notas fiscais e documentos</h1><p className="text-sm text-slate-600">Visualização de arquivos compartilhados por link, sem credenciais de API.</p></div>
+ <section className="rounded-xl border border-slate-200 bg-white p-4 space-y-3">
+ <div><h2 className="font-semibold">Preparar NFS-e</h2><p className="text-xs text-slate-600">Rascunho para conferência. A transmissão oficial ainda não está habilitada.</p></div>
+ <form className="grid gap-3 sm:grid-cols-2" onSubmit={e=>{e.preventDefault();if(validDraft)setReview(true);}}>
+ {([["tomador","Razão social do tomador"],["documento","CNPJ do tomador"],["valor","Valor do serviço (R$)"],["competencia","Competência"]] as const).map(([key,label])=><label key={key} className="text-sm space-y-1"><span>{label}</span><input className="input w-full" required type={key==="competencia"?"date":"text"} inputMode={key==="valor"?"decimal":key==="documento"?"numeric":undefined} value={draft[key]} onChange={e=>{setDraft(x=>({...x,[key]:e.target.value}));setReview(false);}}/></label>)}
+ <label className="sm:col-span-2 text-sm space-y-1"><span>Descrição do serviço</span><textarea className="input w-full" required value={draft.descricao} onChange={e=>{setDraft(x=>({...x,descricao:e.target.value}));setReview(false);}}/></label>
+ <div className="sm:col-span-2"><button className={btn} type="submit" disabled={!validDraft}>Conferir rascunho</button></div>
+ </form>
+ {review&&<div role="status" className="rounded-lg border p-3 text-sm space-y-1"><strong>Rascunho — não transmitido</strong><p>{draft.tomador} — {draft.documento}</p><p>{Number(draft.valor.replace(",",".")).toLocaleString("pt-BR",{style:"currency",currency:"BRL"})} · {draft.competencia}</p><p className="whitespace-pre-wrap">{draft.descricao}</p><p className="text-slate-600">A emissão depende da validação fiscal, certificado A1 e motor oficial. Nenhuma numeração foi reservada.</p></div>}
+ </section>
  <section className="overflow-hidden rounded-xl border border-slate-200 bg-white">
  <div className="flex flex-wrap items-center justify-between gap-3 border-b p-4"><div className="flex items-center gap-2"><FolderOpen size={20}/><strong>Pasta do Google Drive</strong></div><div className="flex gap-2"><button className={btn} onClick={()=>setRefresh(x=>x+1)}><RefreshCw size={15}/>Atualizar</button><button className={btn} onClick={()=>open(root)}><Eye size={15}/>Visualizar pasta</button></div></div>
  <iframe key={refresh} title="Pasta de documentos" src={root.preview} className="w-full bg-white" style={{height:"520px",border:0}} referrerPolicy="strict-origin-when-cross-origin"/>
