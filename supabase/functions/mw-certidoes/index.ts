@@ -86,7 +86,8 @@ async function persist(owner: { id: string; email: string }, meta: Meta, pdf: Ui
   }
   const situacao = !path && PDF_STATUSES.includes(meta.situacao) ? "indisponivel" : meta.situacao;
   const validade = path && meta.validade ? meta.validade.slice(0, 10) : null;
-  const emissao = path ? (meta.emissao || now.toISOString()) : null;
+  const stamp = meta.emissao ? Date.parse(meta.emissao) : NaN;
+  const emissao = path && Number.isFinite(stamp) && stamp >= Date.UTC(2000, 0, 1) && stamp <= Date.now() + 86400000 ? new Date(stamp).toISOString() : null;
 
   await db.from("cert_versoes").insert({
     owner_id: owner.id, cnpj, tipo: meta.tipo, situacao, detalhe: str(meta.detalhe), arquivo_path: path, sha256: hash,
@@ -157,10 +158,13 @@ async function emitTcu(cnpj: string) {
   if (new TextDecoder().decode(pdf.subarray(0, 5)) !== "%PDF-") throw new Error("PDF inválido.");
   const items: { emissor?: string; tipo?: string; situacao?: string }[] = Array.isArray(d.certidoes) ? d.certidoes : [];
   const sts = items.map((i) => tcuSit(i.situacao));
-  const overall = sts.includes("positiva") ? "positiva" : sts.length && sts.every((s) => s === "negativa") ? "negativa" : "emitida";
+  const overall = sts.includes("positiva") ? "positiva" : sts.length && sts.every((s) => s === "negativa") && ["INIDÔNEOS", "CNIA", "CEIS", "CNEP"].every((key) => items.some((i) => String(i.tipo || "").toUpperCase() === key)) ? "negativa" : "indisponivel";
   const resumo = items.map((i) => `${i.emissor || ""} ${i.tipo || ""}: ${String(i.situacao || "").replace(/_/g, " ").toLowerCase()}`.trim()).join(" · ");
   const find = (t: string) => items.find((i) => String(i.tipo || "").toUpperCase() === t);
-  const emissao = new Date(typeof d.dataHoraGeracaoInMillis === "number" ? d.dataHoraGeracaoInMillis : Date.now()).toISOString();
+  const rawTime = d.dataHoraGeracaoInMillis;
+  const n = typeof rawTime === "number" || (typeof rawTime === "string" && /^\d+$/.test(rawTime)) ? Number(rawTime) : NaN;
+  const ms = n < 100000000000 ? n * 1000 : n;
+  const emissao = Number.isFinite(ms) && ms >= Date.UTC(2000, 0, 1) && ms <= Date.now() + 86400000 ? new Date(ms).toISOString() : undefined;
   return { pdf, overall, resumo, emissao, ceis: find("CEIS"), cnep: find("CNEP") };
 }
 
