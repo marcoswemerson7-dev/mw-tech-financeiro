@@ -248,3 +248,12 @@ html.mw-dark .mw-finance-dashboard .mw-dark-card :is(a,button):focus-visible{out
   html.mw-dark main [class*="divide-slate-"] > *,
   html.mw-dark main [class*="divide-gray-"] > * { border-color: var(--mw-border) !important; }
 }
+@media screen {
+  /* Contraste de valores financeiros e etiquetas no modo escuro (todas as telas). */
+  html.mw-dark main .text-emerald-700, html.mw-dark main .text-green-700 { color: #69e9b9 !important; }
+  html.mw-dark main .text-rose-700, html.mw-dark main .text-red-700 { color: #ff92a5 !important; }
+  html.mw-dark main .text-amber-800 { color: #ffd18c !important; }
+  html.mw-dark main .report-category { color: var(--mw-muted) !important; }
+  html.mw-dark main .report-meta { background: transparent !important; }
+  html.mw-dark [class*="text-[#7c4527"] { color: #e0a27c !important; }
+}

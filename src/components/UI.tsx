@@ -153,7 +153,7 @@ export function Badge({ status }: { status: string }) {
         : "bg-amber-50 text-amber-700 ring-amber-600/10";
 
   return (
-    <span className={`inline-flex items-center rounded-full px-3.5 py-2 text-[13px] font-semibold capitalize ring-1 ring-inset ${s}`}>
+    <span className={`inline-flex items-center rounded-full px-2.5 py-1 text-[12px] font-semibold capitalize ring-1 ring-inset ${s}`}>
       {status}
     </span>
   );

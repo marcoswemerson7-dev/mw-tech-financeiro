@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useState } from "react";
-import { CalendarDays, FileSpreadsheet, Filter, Printer, ReceiptText } from "lucide-react";
-import { Bar, BarChart, CartesianGrid, Cell, ResponsiveContainer, Tooltip, XAxis, YAxis } from "recharts";
+import { CalendarDays, FileSpreadsheet, Filter, Printer, ReceiptText, Search, ArrowDownUp } from "lucide-react";
+import { Bar, CartesianGrid, ComposedChart, Line, ResponsiveContainer, Tooltip, XAxis, YAxis } from "recharts";
 import { getReportData } from "../services/reports";
 import "./reports.css";
 import { money, Badge, dateOnly, formatDate, PageHeader, FinancialAmount } from "../components/UI";
@@ -40,7 +40,9 @@ export default function Reports() {
     [company, setCompany] = useState<Company>({}),
     [receipt, setReceipt] = useState<Mov | null>(null),
     [typeFilter, setTypeFilter] = useState(""),
-    [statusFilter, setStatusFilter] = useState("");
+    [statusFilter, setStatusFilter] = useState(""),
+    [search, setSearch] = useState(""),
+    [sortDesc, setSortDesc] = useState(true);
   useEffect(() => {
     getReportData().then(({ movements, accounts, company }) => {
       const names = new Map(accounts.map((x) => [x.id, `${x.nome} · ${x.banco || "Conta"} · Ag. ${x.agencia || "—"} · Conta ${x.conta || "—"}`]));
@@ -60,10 +62,11 @@ export default function Reports() {
             dateOnly(x.data) >= from &&
             dateOnly(x.data) <= to &&
             (!typeFilter || x.tipo === typeFilter) &&
-            (!statusFilter || x.status === statusFilter),
+            (!statusFilter || x.status === statusFilter) &&
+            (!search.trim() || normalize(`${x.descricao} ${x.categoria || ""} ${x.conta || ""}`).includes(normalize(search.trim()))),
         )
-        .sort((a, b) => dateOnly(b.data).localeCompare(dateOnly(a.data))),
-    [mov, from, to, typeFilter, statusFilter],
+        .sort((a, b) => (sortDesc ? -1 : 1) * dateOnly(a.data).localeCompare(dateOnly(b.data))),
+    [mov, from, to, typeFilter, statusFilter, search, sortDesc],
   );
   const sums = {
     r: filtered
@@ -76,8 +79,23 @@ export default function Reports() {
       .filter((x) => x.tipo === "Retirada")
       .reduce((a, x) => a + x.valor, 0),
   };
-  const chartData = [{ nome: "Entradas", valor: sums.r }, { nome: "Saídas", valor: sums.d }];
-  const hasChartData = chartData.some((x) => x.valor > 0);
+  const resultado = sums.r - sums.d - sums.t;
+  const margem = sums.r > 0 ? (resultado / sums.r) * 100 : null;
+  const evolution = useMemo(() => buildEvolution(filtered, from, to), [filtered, from, to]);
+  const byCategory = useMemo(() => {
+    const groups = new Map<string, number>();
+    filtered.filter((x) => x.tipo !== "Receita").forEach((x) => groups.set(x.categoria || "Sem categoria", (groups.get(x.categoria || "Sem categoria") || 0) + x.valor));
+    const total = Array.from(groups.values()).reduce((a, v) => a + v, 0);
+    return Array.from(groups, ([categoria, valor]) => ({ categoria, valor, pct: total ? (valor / total) * 100 : 0 })).sort((a, b) => b.valor - a.valor);
+  }, [filtered]);
+  const hasChartData = filtered.length > 0;
+  const presets: Array<[string, () => [string, string]]> = [
+    ["Este mês", () => [today.slice(0, 8) + "01", today]],
+    ["Mês anterior", () => { const d = new Date(`${today.slice(0, 8)}01T12:00:00`); d.setMonth(d.getMonth() - 1); const start = d.toISOString().slice(0, 10); const end = new Date(d.getFullYear(), d.getMonth() + 1, 0, 12).toISOString().slice(0, 10); return [start, end]; }],
+    ["Últimos 90 dias", () => { const d = new Date(`${today}T12:00:00`); d.setDate(d.getDate() - 89); return [d.toISOString().slice(0, 10), today]; }],
+    ["Este ano", () => [today.slice(0, 4) + "-01-01", today]],
+  ];
+  const activePreset = presets.find(([, fn]) => { const [a, b] = fn(); return a === from && b === to; })?.[0];
   const invalidPeriod = !from || !to || from > to;
   const canExport = !loading && !loadError && !invalidPeriod;
   const byAccount = Array.from(filtered.reduce((groups, x) => {
@@ -109,7 +127,7 @@ export default function Reports() {
         x.categoria || "",
         x.conta || "",
         x.tipo,
-        String(x.valor),
+        x.valor.toLocaleString("pt-BR", { minimumFractionDigits: 2 }),
         x.status,
       ]),
     ];
@@ -138,56 +156,28 @@ export default function Reports() {
           subtitle="Consulte as movimentações realizadas e emita o demonstrativo financeiro do período."
         />
       </div>
-      <div className="no-print rounded-2xl border border-slate-200 bg-white px-4 py-4 shadow-sm lg:px-5"><div className="flex flex-wrap items-end gap-3">
-          <select
-            aria-label="Tipo de movimentação"
-            value={typeFilter}
-            onChange={(e) => setTypeFilter(e.target.value)}
-            className="h-11 min-w-[170px] flex-1 rounded-lg border border-slate-300 bg-slate-50 px-3 text-sm font-medium text-slate-800 outline-none focus:border-blue-600 focus:ring-2 focus:ring-blue-100"
-          >
-            <option value="">Todos os tipos</option>
-            <option value="Receita">Entradas</option>
-            <option value="Despesa">Saídas</option>
-            <option value="Retirada">Retiradas</option>
-          </select>
-          <select
-            aria-label="Situação da movimentação"
-            value={statusFilter}
-            onChange={(e) => setStatusFilter(e.target.value)}
-            className="h-11 min-w-[170px] flex-1 rounded-lg border border-slate-300 bg-slate-50 px-3 text-sm font-medium text-slate-800 outline-none focus:border-blue-600 focus:ring-2 focus:ring-blue-100"
-          >
-            <option value="">Movimentações realizadas</option>
-            <option value="pago">Liquidado</option>
-          </select>
-          <label className="min-w-[165px] flex-1 rounded-lg border border-slate-300 bg-slate-50 px-3 py-1 text-xs font-semibold text-slate-600">
-            <span className="flex items-center gap-2"><CalendarDays size={15} /> Data inicial</span>
-            <input aria-label="Data inicial" type="date" value={from} onChange={(e) => setFrom(e.target.value)} className="mt-1 w-full bg-transparent text-sm font-semibold text-slate-800 outline-none" />
-          </label>
-          <label className="min-w-[165px] flex-1 rounded-lg border border-slate-300 bg-slate-50 px-3 py-1 text-xs font-semibold text-slate-600">
-            <span className="flex items-center gap-2"><CalendarDays size={15} /> Data final</span>
-            <input aria-label="Data final" type="date" value={to} onChange={(e) => setTo(e.target.value)} className="mt-1 w-full bg-transparent text-sm font-semibold text-slate-800 outline-none" />
-          </label>
-          <button
-            disabled={!canExport}
-            onClick={() => print()}
-            className="inline-flex h-11 items-center justify-center gap-2 rounded-lg bg-[#0b2b66] px-4 text-sm font-semibold text-white transition-colors hover:bg-[#143e82]"
-          >
-            <Printer size={16} />
-            Imprimir relatório
-          </button>
-          <button
-            disabled={!canExport}
-            onClick={exportExcel}
-            className="inline-flex h-11 items-center justify-center gap-2 rounded-lg border border-emerald-600 bg-white px-4 text-sm font-semibold text-emerald-700 transition-colors hover:bg-emerald-50"
-          >
-            <FileSpreadsheet size={16} />
-            Excel
-          </button>
-          <span className="ml-auto inline-flex items-center gap-2 self-center text-xs font-semibold text-slate-600">
-            <Filter size={16} />
-            {filtered.length} registro{filtered.length === 1 ? "" : "s"}
-          </span>
-        </div></div>
+      <div className="report-toolbar no-print">
+        <div className="report-presets" role="group" aria-label="Períodos rápidos">
+          {presets.map(([label, fn]) => <button key={label} type="button" aria-pressed={activePreset === label} className={activePreset === label ? "is-active" : ""} onClick={() => { const [a, b] = fn(); setFrom(a); setTo(b); }}>{label}</button>)}
+        </div>
+        <div className="report-filters">
+          <label className="report-field"><span><CalendarDays size={14} /> Data inicial</span><input aria-label="Data inicial" type="date" value={from} onChange={(e) => setFrom(e.target.value)} /></label>
+          <label className="report-field"><span><CalendarDays size={14} /> Data final</span><input aria-label="Data final" type="date" value={to} onChange={(e) => setTo(e.target.value)} /></label>
+          <label className="report-field"><span><Filter size={14} /> Tipo</span>
+            <select aria-label="Tipo de movimentação" value={typeFilter} onChange={(e) => setTypeFilter(e.target.value)}>
+              <option value="">Todos os tipos</option><option value="Receita">Entradas</option><option value="Despesa">Saídas</option><option value="Retirada">Retiradas</option>
+            </select></label>
+          <label className="report-field"><span>Situação</span>
+            <select aria-label="Situação da movimentação" value={statusFilter} onChange={(e) => setStatusFilter(e.target.value)}>
+              <option value="">Movimentações realizadas</option><option value="pago">Liquidado</option>
+            </select></label>
+          <label className="report-field report-field--search"><span><Search size={14} /> Buscar</span><input type="search" placeholder="Descrição, categoria ou conta" value={search} onChange={(e) => setSearch(e.target.value)} /></label>
+          <div className="report-actions">
+            <button type="button" disabled={!canExport} onClick={() => print()} className="report-btn report-btn--primary"><Printer size={16} /> Imprimir / PDF</button>
+            <button type="button" disabled={!canExport} onClick={exportExcel} className="report-btn"><FileSpreadsheet size={16} /> Excel</button>
+          </div>
+        </div>
+      </div>
       {loading && <p role="status" className="no-print">Carregando dados do relatório...</p>}
       {loadError && <p role="alert" className="no-print text-red-700">{loadError}</p>}
       {invalidPeriod && <p role="alert" className="no-print text-red-700">Informe um período válido: a data inicial deve ser anterior ou igual à data final.</p>}
@@ -216,25 +206,38 @@ export default function Reports() {
               <strong className="mt-1 block text-lg font-semibold tracking-tight">
                 <FinancialAmount value={v} kind={String(kind)} />
               </strong>
+              {n === "Resultado líquido do período" && margem !== null && <small className="report-summary-note">Margem líquida: {margem.toLocaleString("pt-BR", { maximumFractionDigits: 1 })}%</small>}
             </div>
           ))}
         </div>
-        {hasChartData && <div className="report-charts no-print no-break mt-4 grid gap-3 lg:grid-cols-2">
-          {hasChartData && <div className="rounded-xl border border-slate-200 p-3 sm:p-4">
-            <h4 className="text-xs font-semibold uppercase text-slate-500">Entradas x Saídas</h4>
-            <ResponsiveContainer width="100%" height={138}>
-              <BarChart data={chartData}>
+        {hasChartData && <div className="report-charts no-print no-break mt-4 grid gap-3 lg:grid-cols-[1.5fr_1fr]">
+          <div className="report-chart-card">
+            <h4>Evolução no período</h4>
+            <p>Entradas, saídas (inclui retiradas) e resultado {evolution.byMonth ? "por mês" : "por dia"}</p>
+            <ResponsiveContainer width="100%" height={220}>
+              <ComposedChart data={evolution.data} margin={{ top: 8, right: 8, left: 0, bottom: 0 }}>
                 <CartesianGrid stroke="#edf0f4" vertical={false} />
-                <XAxis dataKey="nome" tick={{ fontSize: 11 }} />
-                <YAxis tick={{ fontSize: 10 }} width={62} />
-                <Tooltip formatter={(v) => money(v)} />
-                <Bar dataKey="valor" radius={[6, 6, 0, 0]} isAnimationActive={false}>
-                  <Cell fill="#16a34a" />
-                  <Cell fill="#dc2626" />
-                </Bar>
-              </BarChart>
+                <XAxis dataKey="label" axisLine={false} tickLine={false} tick={{ fontSize: 11, fill: "#64748b" }} minTickGap={12} />
+                <YAxis axisLine={false} tickLine={false} width={64} tick={{ fontSize: 11, fill: "#94a3b8" }} tickFormatter={compactMoney} />
+                <Tooltip formatter={(v, name) => [money(v), String(name)]} contentStyle={{ borderRadius: 8, border: "1px solid #e2e8f0", fontSize: 12 }} />
+                <Bar dataKey="entradas" name="Entradas" fill="#2f9e77" radius={[4, 4, 0, 0]} maxBarSize={28} isAnimationActive={false} />
+                <Bar dataKey="saidas" name="Saídas" fill="#d08a63" radius={[4, 4, 0, 0]} maxBarSize={28} isAnimationActive={false} />
+                <Line className="mw-result-line" dataKey="resultado" name="Resultado" type="monotone" stroke="#10243a" strokeWidth={2} dot={{ r: 2.5 }} isAnimationActive={false} />
+              </ComposedChart>
             </ResponsiveContainer>
-          </div>}
+            <div className="report-legend"><span><i style={{ background: "#2f9e77" }} />Entradas</span><span><i style={{ background: "#d08a63" }} />Saídas</span><span><i className="mw-result-legend is-line" style={{ background: "#10243a" }} />Resultado</span></div>
+          </div>
+          <div className="report-chart-card">
+            <h4>Saídas por categoria</h4>
+            <p>Despesas e retiradas do período</p>
+            {byCategory.length ? <ul className="report-category-bars">
+              {byCategory.slice(0, 7).map((c) => <li key={c.categoria}>
+                <div><span title={c.categoria}>{c.categoria}</span><b>{money(c.valor)}</b></div>
+                <div className="report-bar-track"><i style={{ width: `${Math.max(2, c.pct)}%` }} /></div>
+                <small>{c.pct.toLocaleString("pt-BR", { maximumFractionDigits: 1 })}%</small>
+              </li>)}
+            </ul> : <p className="report-chart-empty">Nenhuma saída no período.</p>}
+          </div>
         </div>}
         <h3 className="report-section-title">02. Movimentações detalhadas</h3>
         <div className="report-table-wrapper mt-4 overflow-x-auto rounded-lg border border-slate-200">
@@ -251,8 +254,8 @@ export default function Reports() {
                     "Status",
                     "Recibo",
                   ].map((x) => (
-                    <th key={x} className={`px-3 py-2.5 ${x === "Recibo" ? "no-print" : ""}`}>
-                      {x}
+                    <th key={x} className={`px-3 py-2.5 ${x === "Recibo" ? "no-print" : ""} ${x === "Valor" ? "text-right" : ""}`}>
+                      {x === "Data" ? <button type="button" className="report-sort" onClick={() => setSortDesc((v) => !v)} title={sortDesc ? "Mais recentes primeiro" : "Mais antigas primeiro"}>Data <ArrowDownUp size={12} className="no-print" /></button> : x}
                     </th>
                   ))}
                 </tr>
@@ -263,7 +266,7 @@ export default function Reports() {
                     <td className="whitespace-nowrap px-3 py-2.5 text-slate-600">{formatDate(x.data)}</td>
                     <td className="max-w-[260px] whitespace-normal break-words px-3 py-2.5 font-semibold text-slate-800">{x.descricao}<span className="report-category">{x.categoria || "Sem categoria informada"}</span></td>
                     <td className="max-w-[250px] whitespace-normal break-words px-3 py-2.5 text-slate-500">{x.conta_resumo || x.conta}</td>
-                    <td className="whitespace-nowrap px-3 py-2.5">{x.tipo}</td>
+                    <td className="whitespace-nowrap px-3 py-2.5"><span className={`report-type report-type--${x.tipo.toLowerCase()}`}>{x.tipo}</span></td>
                     <td className="whitespace-nowrap px-3 py-2.5 text-right font-semibold">
                       <FinancialAmount value={x.valor} kind={x.tipo} />
                     </td>
@@ -271,14 +274,14 @@ export default function Reports() {
                       <Badge status={x.status} />
                     </td>
                     <td className="no-print px-3 py-2.5">
-                      <button disabled={!canExport} onClick={() => print(x)} title="Imprimir recibo">
+                      <button className="report-icon-btn" disabled={!canExport} onClick={() => print(x)} title="Imprimir recibo" aria-label={`Imprimir recibo de ${x.descricao}`}>
                         <ReceiptText size={17} />
                       </button>
                     </td>
                   </tr>
                 ))}
               </tbody>
-              <tfoot><tr><td colSpan={4}>Resultado líquido dos {filtered.length} registros</td><td className="report-number">{money(sums.r - sums.d - sums.t)}</td><td></td><td className="no-print"></td></tr></tfoot>
+              <tfoot><tr><td colSpan={4}>Resultado líquido dos {filtered.length} registros</td><td className="report-number"><FinancialAmount value={resultado} kind="saldo" /></td><td></td><td className="no-print"></td></tr></tfoot>
             </table>
           ) : <div className="report-empty-state rounded-xl border border-dashed border-slate-300 bg-slate-50 px-6 py-8 text-center">
             <p className="text-sm font-semibold uppercase tracking-[0.16em] text-[#0b2b66]">Sem movimentações no período</p>
@@ -290,6 +293,14 @@ export default function Reports() {
           <div className="report-account-wrapper"><table className="report-account-table">
             <thead><tr><th>Conta bancária</th><th>Registros</th><th>Receitas</th><th>Despesas</th><th>Retiradas</th><th>Resultado</th></tr></thead>
             <tbody>{byAccount.map((x) => <tr key={x.conta}><td>{x.conta}</td><td>{x.count}</td><td>{money(x.entradas)}</td><td>{money(x.saidas)}</td><td>{money(x.retiradas)}</td><td>{money(x.entradas - x.saidas - x.retiradas)}</td></tr>)}</tbody>
+          </table></div>
+        </>}
+        {byCategory.length > 0 && <>
+          <h3 className="report-section-title">{byAccount.length > 0 ? "04" : "03"}. Saídas por categoria</h3>
+          <div className="report-account-wrapper"><table className="report-account-table report-category-table">
+            <thead><tr><th>Categoria</th><th>Valor</th><th>Participação</th></tr></thead>
+            <tbody>{byCategory.map((c) => <tr key={c.categoria}><td>{c.categoria}</td><td>{money(c.valor)}</td><td>{c.pct.toLocaleString("pt-BR", { maximumFractionDigits: 1 })}%</td></tr>)}</tbody>
+            <tfoot><tr><td>Total de saídas</td><td>{money(sums.d + sums.t)}</td><td>100%</td></tr></tfoot>
           </table></div>
         </>}
         <div className="report-notes"><b>Critérios do demonstrativo</b><p>Valores apurados pelas movimentações realizadas nas datas e nos filtros indicados. Resultado líquido = receitas - despesas - retiradas. Transferências entre contas não compõem receitas ou despesas. O resultado do período não representa o saldo bancário acumulado. Obrigações pendentes não integram este demonstrativo.</p></div>
@@ -372,3 +383,31 @@ function ReportFooter({ company, issuedAt }: { company: Company; issuedAt: strin
   </footer>;
 }
 const format = formatDate;
+const normalize = (v: string) => v.normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase();
+const compactMoney = (v: number) => v === 0 ? "R$ 0" : `R$ ${new Intl.NumberFormat("pt-BR", { notation: "compact", maximumFractionDigits: 1 }).format(v)}`;
+function buildEvolution(rows: Mov[], from: string, to: string) {
+  const days = (new Date(`${to}T12:00:00`).getTime() - new Date(`${from}T12:00:00`).getTime()) / 86400000;
+  const byMonth = days > 45;
+  const keys: string[] = [];
+  const cursor = new Date(`${from}T12:00:00`);
+  const end = new Date(`${to}T12:00:00`);
+  if (byMonth) cursor.setDate(1);
+  while (cursor <= end && keys.length < 400) {
+    keys.push(cursor.toISOString().slice(0, byMonth ? 7 : 10));
+    if (byMonth) cursor.setMonth(cursor.getMonth() + 1); else cursor.setDate(cursor.getDate() + 1);
+  }
+  const map = new Map(keys.map((k) => [k, { entradas: 0, saidas: 0 }]));
+  rows.forEach((x) => {
+    const item = map.get(dateOnly(x.data).slice(0, byMonth ? 7 : 10));
+    if (!item) return;
+    if (x.tipo === "Receita") item.entradas += x.valor; else item.saidas += x.valor;
+  });
+  const data = keys.map((k) => {
+    const item = map.get(k)!;
+    const label = byMonth
+      ? new Date(`${k}-15T12:00:00`).toLocaleDateString("pt-BR", { month: "short", year: "2-digit" }).replace(". de ", "/").replace(".", "")
+      : `${k.slice(8, 10)}/${k.slice(5, 7)}`;
+    return { label, ...item, resultado: item.entradas - item.saidas };
+  });
+  return { byMonth, data };
+}
