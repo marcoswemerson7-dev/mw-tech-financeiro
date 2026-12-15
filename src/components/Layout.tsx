@@ -44,55 +44,33 @@ type SidebarItem = readonly [string, string, typeof House];
 type SidebarSection = { id: string; title: string; icon: typeof House; items: readonly SidebarItem[] };
 
 const sidebarSections: SidebarSection[] = [
-  {
-    id: "financeiro", title: "Financeiro", icon: Wallet,
-    items: [
-      ["/caixa", "Caixa", Wallet],
-      ["/movimentacoes", "Entradas e saídas", CircleDollarSign],
-      ["/contas", "Contas bancárias", Landmark],
-      ["/despesas", "Contas a pagar", Wallet],
-      ["/documentos-financeiros", "Notas fiscais", Files],
-      ["/certidoes", "Central de Certidões", BadgeCheck],
-      ["/relatorios", "Relatórios financeiros", FileChartColumn],
-    ],
-  },
-  {
-    id: "rotina", title: "Rotina e serviços", icon: CalendarDays,
-    items: [
-      ["/agenda", "Minha Agenda", CalendarDays],
-      ["/despachante", "MW Despachante", ClipboardCheck],
-    ],
-  },
-  {
-    id: "sistemas", title: "Sistemas e clientes", icon: LayoutGrid,
-    items: [
-      ["/central-sistemas", "Central de Sistemas", LayoutGrid],
-      ["/sistemas", "Sistemas e órgãos", PanelsTopLeft],
-      ["/central-municipal", "Central Municipal", Network],
-      ["/projetos-codigo", "Projetos / Código", Code2],
-      ["/escritorio-virtual", "Escritório Virtual IA", UsersRound],
-    ],
-  },
-  {
-    id: "infraestrutura", title: "Tecnologia e suporte", icon: Activity,
-    items: [
-      ["/monitoramento", "Monitoramento", Activity],
-      ["/monitoramento/tecnico", "Monitoramento técnico", Monitor],
-      ["/monitoramento/incidentes", "Central de Incidentes", Siren],
-      ["/monitoramento/auditoria", "Auditoria de acessos", ShieldCheck],
-      ["/acesso-remoto", "Acesso remoto", Monitor],
-      ["/armazenamento", "Armazenamento (Drive)", Cloud],
-      ["/suporte", "Central de Suporte", Headphones],
-    ],
-  },
-  {
-    id: "administracao", title: "Administração", icon: Settings,
-    items: [
-      ["/usuarios", "Usuários e acessos", UsersRound],
-      ["/monitoramento/usuarios", "Usuários monitorados", UserRound],
-      ["/configuracoes", "Configurações", Settings],
-    ],
-  },
+  { id: "financeiro", title: "Financeiro", icon: Wallet, items: [
+    ["/caixa", "Caixa", Wallet], ["/movimentacoes", "Entradas e saídas", CircleDollarSign],
+    ["/contas", "Contas bancárias", Landmark], ["/despesas", "Contas a pagar", Wallet],
+    ["/contas-receber", "Contas a receber", CircleDollarSign], ["/receitas", "Receitas", Wallet],
+    ["/retiradas", "Retiradas", Wallet], ["/relatorios", "Relatórios financeiros", FileChartColumn],
+  ] },
+  { id: "fiscal", title: "Fiscal", icon: Files, items: [
+    ["/documentos-financeiros", "Notas fiscais", Files], ["/certidoes", "Central de Certidões", BadgeCheck],
+  ] },
+  { id: "comercial", title: "Comercial", icon: UsersRound, items: [
+    ["/clientes", "Clientes", UsersRound], ["/central-municipal", "Central Municipal", Network],
+  ] },
+  { id: "rotina", title: "Operacional", icon: CalendarDays, items: [
+    ["/agenda", "Minha Agenda", CalendarDays], ["/despachante", "MW Despachante", ClipboardCheck],
+    ["/escritorio-virtual", "Escritório Virtual IA", UsersRound],
+  ] },
+  { id: "sistemas", title: "Tecnologia", icon: LayoutGrid, items: [
+    ["/central-sistemas", "Central de Sistemas", LayoutGrid], ["/sistemas", "Sistemas e órgãos", PanelsTopLeft],
+    ["/projetos-codigo", "Projetos / Código", Code2], ["/monitoramento", "Monitoramento", Activity],
+    ["/monitoramento/tecnico", "Monitoramento técnico", Monitor], ["/monitoramento/incidentes", "Central de Incidentes", Siren],
+    ["/acesso-remoto", "Acesso remoto", Monitor], ["/suporte", "Central de Suporte", Headphones],
+  ] },
+  { id: "administracao", title: "Administração", icon: Settings, items: [
+    ["/armazenamento", "Documentos / Google Drive", Cloud], ["/usuarios", "Usuários e acessos", UsersRound],
+    ["/monitoramento/usuarios", "Usuários monitorados", UserRound], ["/monitoramento/auditoria", "Auditoria de acessos", ShieldCheck],
+    ["/configuracoes", "Configurações", Settings],
+  ] },
 ];
 
 const activeSidebarPath = (pathname: string, path: string) =>
@@ -133,6 +111,7 @@ export default function Layout() {
     return () => { document.documentElement.classList.remove("mw-dark"); document.documentElement.style.colorScheme = ""; };
   }, [darkMode]);
   const [open, setOpen] = useState(false);
+  const [contextCollapsed, setContextCollapsed] = useState(false);
   const [menuOpen, setMenuOpen] = useState<string | null>(null);
   const menuRef = useRef<HTMLElement | null>(null);
   useEffect(() => {
@@ -166,7 +145,7 @@ export default function Layout() {
     catch { return {}; }
   });
   const activeSection = sidebarSections.find((section) =>
-    section.items.some(([path]) => activeSidebarPath(loc.pathname, path))
+    section.items.some(([path]) => loc.pathname === path) || section.items.some(([path]) => path !== "/monitoramento" && activeSidebarPath(loc.pathname, path))
   )?.id;
   useEffect(() => {
     if (!activeSection) return;
@@ -433,7 +412,21 @@ export default function Layout() {
           </nav>
         </header>
 
-        <main className="mw-main w-full"><div className="mw-container"><Outlet /></div></main>
+        <main className="mw-main w-full">
+          <div className="mw-container">
+            <div className="flex items-start gap-4">
+              <nav aria-label="Navegação contextual" className={`no-print hidden shrink-0 self-start sticky top-32 rounded-lg border border-slate-200 bg-white p-2 text-slate-700 lg:block mw-dark-card ${contextCollapsed ? "w-14" : "w-52"}`}>
+                <button type="button" onClick={() => setContextCollapsed(v => !v)} aria-expanded={!contextCollapsed} aria-label="Recolher ou expandir navegação contextual" className="flex w-full items-center gap-2 rounded-md px-2 py-2 text-xs font-semibold hover:bg-slate-100"><Menu size={17}/>{!contextCollapsed && "Navegação"}</button>
+                <div className="my-2 border-t border-slate-200"/>
+                {(sidebarSections.find(section => section.id === activeSection)?.items ?? sidebarSections.map(section => section.items[0])).map(([to,label,I]) =>
+                  <NavLink key={to} to={to} end={to === "/monitoramento"} title={label} className={({isActive}) => `flex min-h-10 items-center gap-2 rounded-md px-2 py-2 text-xs font-medium ${isActive ? "bg-amber-50 text-amber-900" : "hover:bg-slate-100"}`}><I size={17} className="shrink-0"/>{!contextCollapsed && <span>{label}</span>}</NavLink>
+                )}
+              </nav>
+              <div className="min-w-0 flex-1"><Outlet /></div>
+            </div>
+            <footer className="no-print mt-6 border-t border-slate-200 py-3 text-center text-xs text-slate-500">MW TECH SISTEMAS LTDA · Gestão empresarial integrada</footer>
+          </div>
+        </main>
       </div>
 
       {profileModal && <div className="fixed inset-0 z-[80] grid place-items-center bg-slate-950/65 p-4">
