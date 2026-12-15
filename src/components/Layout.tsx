@@ -133,6 +133,18 @@ export default function Layout() {
     return () => { document.documentElement.classList.remove("mw-dark"); document.documentElement.style.colorScheme = ""; };
   }, [darkMode]);
   const [open, setOpen] = useState(false);
+  const [menuOpen, setMenuOpen] = useState<string | null>(null);
+  const menuRef = useRef<HTMLElement | null>(null);
+  useEffect(() => {
+    if (!menuOpen) return;
+    const onPointer = (event: MouseEvent) => {
+      if (menuRef.current && !menuRef.current.contains(event.target as Node)) setMenuOpen(null);
+    };
+    const onKey = (event: KeyboardEvent) => { if (event.key === "Escape") setMenuOpen(null); };
+    document.addEventListener("mousedown", onPointer);
+    document.addEventListener("keydown", onKey);
+    return () => { document.removeEventListener("mousedown", onPointer); document.removeEventListener("keydown", onKey); };
+  }, [menuOpen]);
   const [profileOpen, setProfileOpen] = useState(false);
   const [profileModal, setProfileModal] = useState(false);
   const [notificationOpen, setNotificationOpen] = useState(false);
@@ -292,54 +304,42 @@ export default function Layout() {
   };
 
   const navClass = ({ isActive }: { isActive: boolean }) =>
-    `flex min-h-[44px] items-center gap-3 rounded-xl px-3 text-[13px] font-semibold transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-mw-accent ${
+    `flex min-h-[44px] items-center gap-3 rounded-lg px-3 text-[13px] font-semibold transition-colors ${
       isActive
         ? "bg-mw-accent/15 text-mw-accent"
         : "text-slate-200 hover:bg-white/[.07] hover:text-white"
     }`;
 
+  const closeMenus = () => { setMenuOpen(null); setOpen(false); };
+
   return (
-    <div className="min-h-screen bg-[var(--mw-bg)] text-[var(--mw-text)]">
-      <aside id="app-sidebar" aria-label="Menu principal" data-open={open} className={`fixed inset-y-0 left-0 z-30 flex w-[254px] flex-col overflow-y-auto bg-[#102a43] text-white shadow-sm transition-transform lg:translate-x-0 ${open ? "translate-x-0" : "-translate-x-full"}`}>
+    <div className="mw-app min-h-screen bg-[var(--mw-bg)] text-[var(--mw-text)]">
+      {/* Menu do celular (gaveta). No computador o menu fica no topo. */}
+      <aside id="app-sidebar" aria-label="Menu principal" data-open={open} className={`fixed inset-y-0 left-0 z-50 flex w-[290px] flex-col overflow-y-auto text-white transition-transform lg:hidden ${open ? "translate-x-0" : "-translate-x-full"}`}>
         <div className="mw-brand relative">
           <img src="/mw-tech-symbol.png" className="mw-brand-symbol" alt="" />
           <span className="mw-brand-text min-w-0"><span className="mw-brand-name">MW TECH</span><span className="mw-brand-tagline">Control</span></span>
-          <button className="absolute right-3 top-3 rounded-lg p-2 text-slate-300 hover:bg-white/10 lg:hidden" onClick={() => setOpen(false)} aria-label="Fechar menu"><X size={22} /></button>
+          <button className="absolute right-3 top-1/2 -translate-y-1/2 rounded-lg p-2 text-slate-300 hover:bg-white/10" onClick={() => setOpen(false)} aria-label="Fechar menu"><X size={22} /></button>
         </div>
-
-        <nav aria-label="Navegação por áreas" className="flex-1 space-y-2 overflow-y-auto px-3 py-5">
-          <NavLink to="/" end onClick={() => setOpen(false)} className={navClass}>
-            <House size={19} strokeWidth={2} /><span>Visão geral</span>
+        <nav aria-label="Navegação por áreas" className="flex-1 space-y-1 overflow-y-auto">
+          <NavLink to="/" end onClick={closeMenus} className={navClass}>
+            <House size={18} strokeWidth={2} /><span>Visão geral</span>
           </NavLink>
-          <div className="my-3 h-px bg-white/10" />
           {sidebarSections.map((section) => {
             const active = section.id === activeSection;
             const expanded = expandedSections[section.id] ?? active;
             const Icon = section.icon;
             const panelId = `sidebar-section-${section.id}`;
             return <div key={section.id} className="space-y-1">
-              <button
-                type="button"
-                onClick={() => toggleSection(section.id)}
-                aria-expanded={expanded}
-                aria-controls={panelId}
-                className={`flex min-h-[46px] w-full items-center gap-3 rounded-xl px-3 text-left text-[13px] font-bold transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-mw-accent ${
-                  active ? "bg-white/[.06] text-white" : "text-slate-100 hover:bg-white/[.07]"
-                }`}
-              >
-                <Icon size={19} strokeWidth={2} />
+              <button type="button" onClick={() => toggleSection(section.id)} aria-expanded={expanded} aria-controls={panelId}
+                className={`flex min-h-[44px] w-full items-center gap-3 rounded-lg px-3 text-left text-[13px] font-semibold transition-colors ${active ? "bg-white/[.06] text-white" : "text-slate-100 hover:bg-white/[.07]"}`}>
+                <Icon size={18} strokeWidth={2} />
                 <span className="min-w-0 flex-1">{section.title}</span>
                 <ChevronDown size={16} className={`shrink-0 transition-transform ${expanded ? "rotate-180" : ""}`} />
               </button>
               {expanded && <div id={panelId} className="ml-5 space-y-0.5 border-l border-white/15 py-1 pl-3">
                 {section.items.map(([to, label, I]) =>
-                  <NavLink
-                    key={to}
-                    to={to}
-                    end={to === "/monitoramento"}
-                    onClick={() => setOpen(false)}
-                    className={navClass}
-                  >
+                  <NavLink key={to} to={to} end={to === "/monitoramento"} onClick={closeMenus} className={navClass}>
                     <I size={16} className="shrink-0" strokeWidth={1.9} />
                     <span className="min-w-0 leading-5">{label}</span>
                   </NavLink>
@@ -348,23 +348,25 @@ export default function Layout() {
             </div>;
           })}
         </nav>
-
-        <button onClick={logout} className="mx-4 mb-4 flex min-h-[42px] items-center gap-3 rounded-xl px-4 text-sm font-semibold text-slate-400 transition hover:bg-white/[.05] hover:text-white"><LogOut size={18} /><span className="mw-logout-label">Sair</span></button>
+        <button onClick={logout} className="mx-4 mb-4 flex min-h-[42px] items-center gap-3 rounded-lg px-4 text-sm font-semibold text-slate-400 transition hover:bg-white/[.05] hover:text-white"><LogOut size={18} /><span className="mw-logout-label">Sair</span></button>
       </aside>
 
-      {open && <button onClick={() => setOpen(false)} className="fixed inset-0 z-20 bg-black/50 lg:hidden" aria-label="Fechar menu" />}
+      {open && <button onClick={() => setOpen(false)} className="fixed inset-0 z-40 bg-black/50 lg:hidden" aria-label="Fechar menu" />}
 
-      {!open && <button type="button" className="mobile-menu-trigger fixed left-0 z-40 grid h-12 w-10 place-items-center rounded-r-xl border border-l-0 border-white/20 bg-[#102a43] text-white shadow-md lg:hidden" onClick={() => setOpen(true)} aria-label="Abrir menu lateral" aria-controls="app-sidebar" aria-expanded={open}><Menu size={23} /></button>}
-      <div className="app-content-shell lg:pl-[254px]">
-        <header className="sticky top-0 z-20 flex h-[72px] items-center justify-between border-b border-white/10 bg-[#102a43] px-4 text-white shadow-sm sm:px-7 lg:px-6">
-          <div className="flex items-center gap-5">
-            <button className="hidden size-9 place-items-center rounded-lg text-white/90 lg:grid transition hover:bg-white/10" onClick={() => window.dispatchEvent(new Event("mw-tech:toggle-sidebar"))} aria-label="Recolher ou expandir barra lateral" title="Recolher ou expandir menu"><Menu size={24} /></button>
-            <div className="hidden h-11 w-[500px] max-w-[40vw] items-center gap-3 rounded-xl border border-white/10 bg-white/[.055] px-4 shadow-[inset_0_1px_0_rgba(255,255,255,.04)] md:flex">
-              <Search size={18} className="text-slate-300" /><input aria-label="Buscar no sistema" placeholder="Buscar no sistema..." className="w-full bg-transparent text-sm text-white outline-none placeholder:text-slate-400" /><span className="rounded-md bg-white/[.07] px-2 py-1 text-[11px] text-slate-300">Ctrl + K</span>
-            </div>
-          </div>
-
-          <div className="relative flex items-center gap-3">
+      <div className="app-content-shell">
+        <header className="mw-topbar sticky top-0 z-30">
+          <div className="mw-topbar-main">
+            <div className="mw-container flex h-full items-center gap-3 lg:gap-6">
+              <button type="button" className="mobile-menu-trigger grid size-10 place-items-center rounded-lg text-white transition hover:bg-white/10 lg:hidden" onClick={() => setOpen(true)} aria-label="Abrir menu" aria-controls="app-sidebar" aria-expanded={open}><Menu size={22} /></button>
+              <NavLink to="/" onClick={closeMenus} className="mw-topbar-brand" aria-label="MW TECH Control — Visão geral">
+                <img src="/mw-tech-symbol.png" alt="" />
+                <span className="hidden sm:block"><span className="mw-brand-name">MW TECH</span><span className="mw-brand-tagline">Control</span></span>
+              </NavLink>
+              <div className="mw-topbar-search hidden md:flex">
+                <Search size={17} /><input aria-label="Buscar no sistema" placeholder="Buscar no sistema..." /><kbd>Ctrl K</kbd>
+              </div>
+              <div className="flex-1" />
+          <div className="relative flex items-center gap-2 sm:gap-3">
             <button type="button" onClick={() => setDarkMode((value) => !value)} aria-label={darkMode ? "Ativar modo claro" : "Ativar modo escuro"} aria-pressed={darkMode} title={darkMode ? "Ativar modo claro" : "Ativar modo escuro"} className="inline-flex min-h-10 items-center justify-center gap-2 rounded-xl border border-white/15 px-3 text-sm font-semibold text-white transition hover:bg-white/10 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-mw-accent">
               {darkMode ? <Sun size={19} /> : <Moon size={19} />}
               <span className="hidden md:inline">{darkMode ? "Claro" : "Escuro"}</span>
@@ -396,9 +398,42 @@ export default function Layout() {
               </div>}
             </div>
           </div>
+            </div>
+          </div>
+
+          <nav ref={menuRef} aria-label="Menu principal" className="mw-mainnav hidden lg:block">
+            <div className="mw-container flex h-full items-stretch gap-1">
+              <NavLink to="/" end onClick={closeMenus} className={({ isActive }) => `mw-mainnav-item ${isActive ? "is-active" : ""}`}>
+                <House size={16} strokeWidth={2} /><span>Visão geral</span>
+              </NavLink>
+              {sidebarSections.map((section) => {
+                const Icon = section.icon;
+                const isOpen = menuOpen === section.id;
+                const wide = section.items.length > 5;
+                return <div key={section.id} className="relative flex" onMouseEnter={() => { if (menuOpen && menuOpen !== section.id) setMenuOpen(section.id); }}>
+                  <button type="button" onClick={() => setMenuOpen(isOpen ? null : section.id)} aria-expanded={isOpen} aria-haspopup="true"
+                    className={`mw-mainnav-item ${section.id === activeSection ? "is-active" : ""} ${isOpen ? "is-open" : ""}`}>
+                    <Icon size={16} strokeWidth={2} /><span>{section.title}</span>
+                    <ChevronDown size={14} className={`transition-transform ${isOpen ? "rotate-180" : ""}`} />
+                  </button>
+                  {isOpen && <div className={`mw-mainnav-panel ${wide ? "is-wide" : ""}`} role="menu">
+                    <p className="mw-mainnav-panel-title">{section.title}</p>
+                    <div className={`grid gap-1 ${wide ? "grid-cols-2" : ""}`}>
+                      {section.items.map(([to, label, I]) =>
+                        <NavLink key={to} to={to} end={to === "/monitoramento"} role="menuitem" onClick={closeMenus} className={({ isActive }) => `mw-mainnav-link ${isActive ? "is-active" : ""}`}>
+                          <span className="mw-mainnav-link-icon"><I size={16} strokeWidth={1.9} /></span>
+                          <span className="min-w-0 truncate">{label}</span>
+                        </NavLink>
+                      )}
+                    </div>
+                  </div>}
+                </div>;
+              })}
+            </div>
+          </nav>
         </header>
 
-        <main className="w-full p-4 sm:p-6 lg:p-7 xl:px-8 xl:py-6"><Outlet /></main>
+        <main className="mw-main w-full"><div className="mw-container"><Outlet /></div></main>
       </div>
 
       {profileModal && <div className="fixed inset-0 z-[80] grid place-items-center bg-slate-950/65 p-4">
