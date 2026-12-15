@@ -829,3 +829,55 @@ textarea.input {
     width: 100% !important;
   }
 }
+
+/* MW TECH Control — identidade executiva, exclusivamente em tela */
+@media screen {
+  :root {
+    --mw-ink: #142438;
+    --mw-navy: #142b40;
+    --mw-gold: #bd975a;
+    --mw-surface: #f1f4f7;
+    --radius-lg: 6px;
+    --radius-xl: 8px;
+    --radius-2xl: 10px;
+    --radius-3xl: 12px;
+    font-family: "Segoe UI", system-ui, sans-serif;
+  }
+  body { font-size: 14px; }
+  #app-sidebar { background: var(--mw-navy); box-shadow: none; }
+  #app-sidebar > div:first-child { min-height: 128px; padding-block: 8px; }
+  #app-sidebar > div:first-child img { height: 104px; max-width: 175px; }
+  #app-sidebar nav { padding-top: 12px; }
+  #app-sidebar nav a, #app-sidebar nav button { border-radius: 6px; }
+  #app-sidebar nav a { font-size: 13px; }
+  .app-content-shell > header { height: 64px; background: #142b40; box-shadow: none; }
+  .app-content-shell > main { min-width: 0; }
+  html:not(.mw-dark) #root > div:has(.app-content-shell) { background: var(--mw-surface); }
+  .app-content-shell main :is(h1,h2,h3) { letter-spacing: -.02em; }
+  .app-content-shell main h1 { font-weight: 650; }
+  .app-content-shell main :is(input,select,textarea).input { border-radius: 6px; min-height: 40px; padding: 8px 12px; font-size: 14px; }
+  .app-content-shell main :is(table) { font-size: 13px; }
+  .app-content-shell main th { font-weight: 650; }
+  .app-content-shell main :is(button,a,input,select,textarea):focus-visible { outline: 2px solid #bd975a; outline-offset: 2px; }
+  .mw-finance-dashboard { max-width: 1680px; }
+  .mw-finance-dashboard > section:first-child { border-radius: 8px; box-shadow: none; padding-block: 18px; }
+  .mw-finance-dashboard > section:first-child h1 { font-size: 28px; line-height: 1.2; }
+  .mw-finance-dashboard > section:first-child > div > div:not(:first-child) { border-radius: 6px; }
+  .mw-finance-dashboard > section:nth-child(2) > a { border-radius: 8px; box-shadow: none; padding: 16px; border-top: 3px solid #bd975a; }
+  .mw-finance-dashboard > section:nth-child(2) > a:hover { border-color: #bd975a; }
+  .mw-finance-dashboard > section:nth-child(2) > a p:nth-child(2) { font-size: clamp(20px, 1.65vw, 27px); font-variant-numeric: tabular-nums; font-weight: 650; }
+  .mw-finance-dashboard > section:nth-child(2) > a p:first-child { font-size: 13px; }
+  .mw-finance-dashboard section section { border-radius: 8px; box-shadow: none; }
+  .mw-finance-dashboard h2 { font-size: 16px; font-weight: 650; }
+  .mw-finance-dashboard .mw-drive-folder-row { border-radius: 6px; }
+  .mw-finance-dashboard .mw-drive-folder-name { font-size: 13px; }
+  .mw-finance-dashboard .mw-drive-folder-meta { font-size: 11px; }
+  .mw-finance-dashboard .mw-drive-folder-size { font-size: 12px; font-variant-numeric: tabular-nums; }
+  .mw-finance-dashboard [class~="text-[10px]"] { font-size: 11px; }
+  html:not(.mw-dark) .mw-finance-dashboard [class~="text-slate-400"] { color: #64748b; }
+  .mw-finance-dashboard [class~="bg-[#102a43]"] { background: #142b40; }
+  @media (max-width: 640px) {
+    .mw-finance-dashboard > section:first-child h1 { font-size: 24px; }
+    .app-content-shell main :is(input,select,textarea).input { font-size: 16px; }
+  }
+}
