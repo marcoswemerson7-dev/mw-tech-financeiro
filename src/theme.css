@@ -22,7 +22,7 @@
 
 /* 1. Tokens do Tailwind -------------------------------------------------- */
 @theme {
-  --font-sans: "Plus Jakarta Sans", "Inter", "Segoe UI", system-ui, -apple-system, sans-serif;
+  --font-sans: "Plus Jakarta Sans Variable", "Plus Jakarta Sans", "Inter", "Segoe UI", system-ui, -apple-system, sans-serif;
   --font-mono: "JetBrains Mono", ui-monospace, "SFMono-Regular", Menlo, monospace;
 
   /* Raios: escala mais contida e consistente em todo o sistema */
@@ -182,6 +182,7 @@ body {
   color: var(--mw-text);
   font-family: var(--mw-font-sans);
   font-size: var(--mw-text-base);
+  font-weight: 450;
   line-height: var(--mw-leading-normal);
   font-feature-settings: "tnum";
   /* Fontes com altura-x grande: o ajuste mantém a densidade em que as telas
@@ -679,7 +680,7 @@ textarea.input {
    num só lugar, até que cada tela migre para as classes .mw-*.          */
 @media screen {
   .app-content-shell main :is(h1, h2, h3) { text-shadow: none; }
-  .app-content-shell main h1 { font-weight: var(--mw-weight-semibold); letter-spacing: -0.02em; }
+  .app-content-shell main h1 { font-weight: var(--mw-weight-bold); letter-spacing: -0.02em; }
   .app-content-shell main :is(table) { font-size: var(--mw-text-sm); }
   .app-content-shell main th { font-weight: var(--mw-weight-semibold); }
 
@@ -717,14 +718,7 @@ textarea.input {
   .mw-finance-dashboard { max-width: 1680px; }
   .mw-finance-dashboard > section:first-child { padding-block: 20px; }
   .mw-finance-dashboard > section:first-child h1 { font-size: var(--mw-text-2xl); line-height: var(--mw-leading-tight); }
-  .mw-finance-dashboard > section:nth-child(2) > a { padding: var(--mw-space-4) var(--mw-space-5); }
-  .mw-finance-dashboard > section:nth-child(2) > a p:first-child { font-size: var(--mw-text-sm); }
-  .mw-finance-dashboard > section:nth-child(2) > a p:nth-child(2) {
-    font-size: clamp(20px, 1.6vw, 26px);
-    font-variant-numeric: tabular-nums;
-    font-weight: var(--mw-weight-semibold);
-  }
-  .mw-finance-dashboard h2 { font-size: var(--mw-text-md); font-weight: var(--mw-weight-semibold); }
+  .mw-finance-dashboard h2 { font-size: 15px; font-weight: var(--mw-weight-bold); }
   .mw-finance-dashboard .mw-drive-folder-name { font-size: var(--mw-text-sm); }
   .mw-finance-dashboard .mw-drive-folder-meta { font-size: var(--mw-text-2xs); }
   .mw-finance-dashboard .mw-drive-folder-size { font-size: var(--mw-text-xs); font-variant-numeric: tabular-nums; }
@@ -736,3 +730,7 @@ textarea.input {
     .mw-finance-dashboard > section:first-child h1 { font-size: 24px; }
   }
 }
+
+/* Utilitário: primeira letra maiúscula (datas por extenso em pt-BR) */
+.capitalize-first { display: inline-block; }
+.capitalize-first::first-letter { text-transform: uppercase; }

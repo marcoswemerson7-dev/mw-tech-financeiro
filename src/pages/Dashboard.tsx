@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState, type ReactNode } from "react";
-import { Bar, BarChart, CartesianGrid, ResponsiveContainer, Tooltip, XAxis, YAxis } from "recharts";
+import { Bar, CartesianGrid, ComposedChart, Line, ResponsiveContainer, Tooltip, XAxis, YAxis } from "recharts";
 import {
   ArrowDownRight,
   ArrowUpRight,
@@ -11,15 +11,14 @@ import {
   Folder,
   Headphones,
   Landmark,
-  Link2,
+  ChevronRight,
   MoreHorizontal,
+  Plug,
+  Scale,
   PanelsTopLeft,
   Plus,
   RefreshCw,
-  Sun,
-  ShieldCheck,
   ReceiptText,
-  Calculator,
   ClipboardList,
   UsersRound,
   Zap,
@@ -81,201 +80,218 @@ export default function Dashboard() {
   const now = new Date();
   const today = new Intl.DateTimeFormat("en-CA", { timeZone: "America/Fortaleza", year: "numeric", month: "2-digit", day: "2-digit" }).format(now);
   const month = today.slice(0, 7);
+  const prevDate = new Date(Number(month.slice(0, 4)), Number(month.slice(5, 7)) - 2, 1);
+  const prevMonth = `${prevDate.getFullYear()}-${String(prevDate.getMonth() + 1).padStart(2, "0")}`;
+  const isIn = (x: Movement) => x.tipo.includes("entrada");
+  const isOut = (x: Movement) => x.tipo.includes("saida");
+  const sum = (list: Movement[]) => list.reduce((total, x) => total + Number(x.valor || 0), 0);
   const current = rows.filter((x) => onlyDate(x.data).startsWith(month));
-  const receberHoje = current.filter((x) => x.tipo.includes("entrada") && onlyDate(x.data) === today).reduce((sum, x) => sum + Number(x.valor || 0), 0);
-  const pagarHoje = current.filter((x) => x.tipo.includes("saida") && onlyDate(x.data) === today).reduce((sum, x) => sum + Number(x.valor || 0), 0);
-  const recebimentosHoje = current.filter((x) => x.tipo.includes("entrada") && onlyDate(x.data) === today).length;
-  const pagamentosHoje = current.filter((x) => x.tipo.includes("saida") && onlyDate(x.data) === today).length;
-  const entradasMes = current.filter(x => x.tipo.includes("entrada")).reduce((sum,x) => sum + Number(x.valor || 0),0);
-  const saidasMes = current.filter(x => x.tipo.includes("saida")).reduce((sum,x) => sum + Number(x.valor || 0),0);
-  const money = (value: number) => financeStatus === "ready" ? brl(value) : "—";
-  const financeHint = financeStatus === "ready" ? "Movimentações carregadas (até 500)" : financeStatus === "loading" ? "Carregando dados" : "Consulta indisponível";
+  const previous = rows.filter((x) => onlyDate(x.data).startsWith(prevMonth));
+  const todayRows = current.filter((x) => onlyDate(x.data) === today);
+  const receberHoje = sum(todayRows.filter(isIn));
+  const pagarHoje = sum(todayRows.filter(isOut));
+  const recebimentosHoje = todayRows.filter(isIn).length;
+  const pagamentosHoje = todayRows.filter(isOut).length;
+  const entradasMes = sum(current.filter(isIn));
+  const saidasMes = sum(current.filter(isOut));
+  const entradasAnt = sum(previous.filter(isIn));
+  const saidasAnt = sum(previous.filter(isOut));
+  const resultadoMes = entradasMes - saidasMes;
+  const ready = financeStatus === "ready";
+  const money = (value: number) => ready ? brl(value) : "—";
+  const monthLabel = new Intl.DateTimeFormat("pt-BR", { month: "long", year: "numeric" }).format(new Date(`${month}-15T12:00:00`));
+  const fallbackHint = financeStatus === "loading" ? "Carregando dados…" : "Dados financeiros indisponíveis";
   const chart = useMemo(() => buildChart(rows), [rows]);
-  const recent = rows.slice(0, 4);
+  const recent = rows.slice(0, 5);
   const displayName = String(session?.name || session?.email?.split("@")[0] || "Administrador").trim();
   const firstName = displayName.split(/\s+/)[0] || "Administrador";
-  const dateLabel = new Intl.DateTimeFormat("pt-BR", { weekday: "long", day: "2-digit", month: "long", year: "numeric" }).format(now);
+  const hour = Number(new Intl.DateTimeFormat("pt-BR", { timeZone: "America/Fortaleza", hour: "2-digit", hour12: false }).format(now));
+  const greeting = hour < 12 ? "Bom dia" : hour < 18 ? "Boa tarde" : "Boa noite";
+  const dateLabel = new Intl.DateTimeFormat("pt-BR", { weekday: "long", day: "numeric", month: "long", year: "numeric" }).format(now);
 
   return (
     <div className="mw-finance-dashboard mx-auto w-full max-w-[1540px] space-y-4 pb-4">
-      <section className="relative overflow-hidden rounded-2xl border border-slate-200/90 bg-white mw-dark-card px-5 py-4 shadow-[0_8px_26px_rgba(15,23,42,.045)] sm:px-7">
-        <div className="relative grid gap-4 xl:grid-cols-[1.3fr_.72fr_.65fr] xl:items-center">
+      <section className="rounded-2xl border border-slate-200/90 bg-white mw-dark-card px-5 py-5 shadow-sm sm:px-7">
+        <div className="grid gap-4 xl:grid-cols-[1.4fr_1fr] xl:items-center">
           <div>
-            <p className="text-[11px] font-semibold uppercase tracking-[.18em] text-mw-accent-strong">MW TECH Control</p>
-            <h1 className="mt-1 text-[28px] font-semibold tracking-[-.025em] text-[#0b2239] sm:text-[32px]">Painel empresarial</h1>
-            <p className="mt-1 text-[13px] text-slate-500">MW TECH SISTEMAS LTDA · Gestão financeira, fiscal e operacional.</p>
+            <p className="text-[11px] font-semibold uppercase tracking-[.16em] text-mw-accent-strong">{greeting}, {firstName}</p>
+            <h1 className="mt-1 text-[26px] font-bold tracking-[-.02em] text-[#0b2239] sm:text-[30px]">Painel empresarial</h1>
+            <p className="mt-1 text-[13px] font-medium text-slate-500">Hoje é {dateLabel}.</p>
           </div>
-
-          <div className="rounded-xl border border-slate-200 bg-slate-50 mw-dark-inner/70 px-4 py-3">
-            <div className="flex items-start gap-3">
-              <span className="grid size-10 shrink-0 place-items-center rounded-lg bg-white mw-dark-card text-[#a77a28] border border-slate-200"><Sun size={20} /></span>
-              <div>
-                <p className="text-[14px] font-semibold text-[#0b2239]">Bom dia, {firstName}!</p>
-                <p className="mt-1 text-[12px] capitalize leading-5 text-slate-600">Hoje é {dateLabel}.</p>
-              </div>
-            </div>
-          </div>
-
-          <div className="rounded-xl border border-slate-200 bg-slate-50 mw-dark-inner/70 px-4 py-3">
-            <div className="flex items-start gap-3">
-              <span className="mt-1 size-3 shrink-0 rounded-full bg-slate-400 ring-4 ring-slate-100" />
-              <div>
-                <p className="text-[12px] font-medium text-slate-600">Status do ambiente</p>
-                <p className="mt-0.5 text-[15px] font-semibold text-[#0b2239]">Acompanhar operação</p>
-                <p className="mt-1 text-[12px] text-slate-600"><a href="/monitoramento" className="underline">Consultar monitoramento</a></p>
-              </div>
-            </div>
+          <div className="grid grid-cols-2 gap-3">
+            <TodayTile label="A receber hoje" value={money(receberHoje)} detail={ready ? plural(recebimentosHoje, "lançamento") : fallbackHint} tone="in" href="/contas-receber" />
+            <TodayTile label="A pagar hoje" value={money(pagarHoje)} detail={ready ? plural(pagamentosHoje, "lançamento") : fallbackHint} tone="out" href="/despesas" />
           </div>
         </div>
       </section>
 
       <section className="grid gap-3 sm:grid-cols-2 2xl:grid-cols-4">
-        <MetricCard icon={<Landmark size={20}/>} title="Saldo consolidado" value={money(account)} hint={financeStatus === "ready" ? "Contas bancárias" : financeHint} href="/caixa" tone="blue"/>
-        <MetricCard icon={<ArrowUpRight size={20}/>} title="Entradas do mês" value={money(entradasMes)} hint={financeHint} href="/movimentacoes" tone="green"/>
-        <MetricCard icon={<ArrowDownRight size={20}/>} title="Saídas do mês" value={money(saidasMes)} hint={financeHint} href="/despesas" tone="orange"/>
-        <MetricCard icon={<ReceiptText size={20}/>} title="Notas fiscais emitidas" value="—" hint="Consulta oficial não integrada" href="/documentos-financeiros" tone="blue"/>
-      </section>
-      <section className="grid gap-3 xl:grid-cols-2">
-        <Panel title="Regularidade empresarial" icon={<ShieldCheck size={18}/>} actionHref="/certidoes">
-          <div className="divide-y divide-slate-200">
-            <BusinessRow label="Certidões negativas" detail="Consultar documentos e validades" href="/certidoes" status="Consultar"/>
-            <BusinessRow label="Taxas e contribuições" detail="Sem consulta oficial integrada" status="Não verificado"/>
-            <BusinessRow label="Obrigações contábeis" detail="Sem calendário fiscal integrado" status="Não integrado"/>
-            <BusinessRow label="Certificado digital A1" detail="Validação do emissor ainda necessária" status="Não verificado"/>
-          </div>
-        </Panel>
-        <Panel title="Impostos e obrigações" icon={<Calculator size={18}/>}>
-          <div className="divide-y divide-slate-200">
-            <BusinessRow label="DAS · Simples Nacional" detail="Valor e vencimento não consultados" status="A consultar"/>
-            <BusinessRow label="INSS / IRRF" detail="Quando aplicável" status="A consultar"/>
-            <BusinessRow label="Previsão de impostos" detail="Depende de receita fiscal e regime validados" status="Não calculado"/>
-          </div>
-          <p className="mt-3 text-xs text-slate-500">Ausência de dados não significa ausência de débitos.</p>
-        </Panel>
-        <Panel title="Notas fiscais recentes" icon={<ReceiptText size={18}/>} actionHref="/documentos-financeiros">
-          <div className="overflow-x-auto">
-            <table className="w-full text-left text-xs"><thead><tr className="border-b border-slate-200 text-slate-500"><th className="py-2">Nº</th><th>Tomador</th><th>Valor</th><th>Situação</th></tr></thead><tbody><tr><td colSpan={4} className="py-6 text-center text-slate-500">Consulta estruturada de notas ainda não integrada. Os documentos existentes continuam disponíveis no módulo fiscal.</td></tr></tbody></table>
-          </div>
-          <a href="/documentos-financeiros" className="inline-flex items-center gap-2 rounded-md bg-[#142b40] px-3 py-2 text-xs font-semibold text-white"><Plus size={15}/> Preparar NFS-e</a>
-          <p className="mt-2 text-xs text-slate-500">Rascunho para conferência, sem transmissão oficial.</p>
-        </Panel>
-        <Panel title="Solicitações e pendências" icon={<ClipboardList size={18}/>}>
-          <div className="divide-y divide-slate-200">
-            <BusinessRow label="Contas a pagar" detail={financeStatus === "ready" ? pagamentosHoje + " movimentações de saída hoje · " + money(pagarHoje) : financeHint} href="/despesas" status="Abrir"/>
-            <BusinessRow label="Contas a receber" detail={financeStatus === "ready" ? recebimentosHoje + " movimentações de entrada hoje · " + money(receberHoje) : financeHint} href="/contas-receber" status="Abrir"/>
-            <BusinessRow label="Agenda e compromissos" detail="Consultar tarefas cadastradas" href="/agenda" status="Abrir"/>
-            <BusinessRow label="Solicitações de suporte" detail="Acompanhar chamados" href="/suporte" status="Abrir"/>
-          </div>
-        </Panel>
+        <MetricCard icon={<Landmark size={20}/>} title="Saldo consolidado" value={money(account)} hint={ready ? "Todas as contas bancárias" : fallbackHint} href="/caixa" tone="blue"/>
+        <MetricCard icon={<ArrowUpRight size={20}/>} title="Entradas do mês" value={money(entradasMes)} hint={ready ? <Delta current={entradasMes} previous={entradasAnt} label={monthLabel} /> : fallbackHint} href="/movimentacoes" tone="green"/>
+        <MetricCard icon={<ArrowDownRight size={20}/>} title="Saídas do mês" value={money(saidasMes)} hint={ready ? <Delta current={saidasMes} previous={saidasAnt} label={monthLabel} inverse /> : fallbackHint} href="/despesas" tone="orange"/>
+        <MetricCard icon={<Scale size={20}/>} title="Resultado do mês" value={money(resultadoMes)} hint={ready ? <span className="capitalize-first">Entradas − saídas · {monthLabel}</span> : fallbackHint} href="/relatorios" tone={resultadoMes < 0 ? "orange" : "green"} valueTone={ready ? (resultadoMes < 0 ? "neg" : "pos") : undefined}/>
       </section>
 
-      <section className="grid gap-3 xl:grid-cols-[2.1fr_.82fr]">
-        <DriveCard data={drive} loading={driveLoading} error={driveError} refresh={() => loadDrive(true)} />
-        <Panel title="Sistemas e órgãos" icon={<Building2 size={18} />} actionHref="/sistemas">
-          <div className="space-y-2.5">
-            <InfoRow icon={<Building2 size={16} />} label="Órgãos gerenciados" subtitle="Prefeituras e entidades" value={String(systemsCount)} />
-            <InfoRow icon={<PanelsTopLeft size={16} />} label="Sistemas ativos" subtitle="Em funcionamento" value={String(activeSystemsCount)} />
-            <InfoRow icon={<Link2 size={16} />} label="Usuários ativos" subtitle="Acessos cadastrados" value={String(usersCount)} />
-          </div>
-        </Panel>
-      </section>
-
-      <section className="grid gap-3 xl:grid-cols-[1.18fr_.94fr_.88fr]">
-        <Panel title="Fluxo financeiro" icon={<BarChart3 size={18} />} subtitle="Entradas e saídas dos últimos 6 meses" rightLabel="Últimos 6 meses">
-          <ResponsiveContainer width="100%" height={210}>
-            <BarChart data={chart} barGap={5}>
-              <CartesianGrid stroke="#e9eef5" vertical />
-              <XAxis dataKey="mes" axisLine={false} tickLine={false} tick={{ fontSize: 10, fill: "#64748b" }} />
-              <YAxis axisLine={false} tickLine={false} width={55} tick={{ fontSize: 9, fill: "#94a3b8" }} tickFormatter={(v) => `R$ ${Math.round(v / 1000)} mil`} />
-              <Tooltip formatter={(v) => brl(Number(v))} />
-              <Bar dataKey="entradas" name="Entradas" fill="#39ad86" radius={[4, 4, 0, 0]} maxBarSize={22} />
-              <Bar dataKey="saidas" name="Saídas" fill="#dca93b" radius={[4, 4, 0, 0]} maxBarSize={22} />
-            </BarChart>
+      <section className="grid gap-3 xl:grid-cols-[1.45fr_1fr]">
+        <Panel title="Fluxo de caixa" icon={<BarChart3 size={18} />} subtitle="Entradas, saídas e resultado dos últimos 6 meses" actionHref="/relatorios" actionLabel="Relatórios">
+          <ResponsiveContainer width="100%" height={240}>
+            <ComposedChart data={chart} barGap={4} margin={{ top: 8, right: 8, left: 0, bottom: 0 }}>
+              <CartesianGrid stroke="#e9eef5" vertical={false} />
+              <XAxis dataKey="mes" axisLine={false} tickLine={false} tick={{ fontSize: 12, fill: "#64748b" }} />
+              <YAxis axisLine={false} tickLine={false} width={64} tick={{ fontSize: 11, fill: "#94a3b8" }} tickFormatter={compact} />
+              <Tooltip formatter={(v, name) => [brl(Number(v)), String(name)]} contentStyle={{ borderRadius: 8, border: "1px solid #e2e8f0", fontSize: 12 }} />
+              <Bar dataKey="entradas" name="Entradas" fill="#2f9e77" radius={[4, 4, 0, 0]} maxBarSize={26} />
+              <Bar dataKey="saidas" name="Saídas" fill="#d08a63" radius={[4, 4, 0, 0]} maxBarSize={26} />
+              <Line className="mw-result-line" dataKey="resultado" name="Resultado" type="monotone" stroke="#10243a" strokeWidth={2} dot={{ r: 3 }} />
+            </ComposedChart>
           </ResponsiveContainer>
-          <div className="mt-1 flex justify-center gap-5 text-[10px] text-slate-500">
-            <span className="flex items-center gap-1.5"><i className="size-2 rounded-full bg-emerald-500" />Entradas</span>
-            <span className="flex items-center gap-1.5"><i className="size-2 rounded-full bg-amber-400" />Saídas</span>
+          <div className="mt-2 flex flex-wrap justify-center gap-5 text-[12px] font-medium text-slate-500">
+            <span className="flex items-center gap-1.5"><i className="size-2.5 rounded-sm bg-[#2f9e77]" />Entradas</span>
+            <span className="flex items-center gap-1.5"><i className="size-2.5 rounded-sm bg-[#d08a63]" />Saídas</span>
+            <span className="flex items-center gap-1.5"><i className="mw-result-legend h-0.5 w-4 rounded bg-[#10243a]" />Resultado</span>
           </div>
         </Panel>
 
         <Panel title="Últimos lançamentos" icon={<FileChartColumn size={18} />} actionHref="/movimentacoes">
           <div className="divide-y divide-slate-100">
             {recent.length ? recent.map((x) => {
-              const entry = x.tipo.includes("entrada");
+              const entry = isIn(x);
               return (
                 <div key={x.id} className="flex items-center gap-3 py-2.5">
                   <span className={`grid size-8 shrink-0 place-items-center rounded-lg ${entry ? "bg-emerald-50 text-emerald-600" : "bg-rose-50 text-rose-600"}`}>{entry ? <ArrowUpRight size={15} /> : <ArrowDownRight size={15} />}</span>
                   <div className="min-w-0 flex-1">
-                    <p className="truncate text-[11px] font-medium text-[#17324d]">{x.descricao || (entry ? "Recebimento" : "Pagamento")}</p>
-                    <span className="text-[10px] text-slate-400">{new Date(x.data).toLocaleDateString("pt-BR")}</span>
+                    <p className="truncate text-[13px] font-medium text-[#17324d]">{x.descricao || (entry ? "Recebimento" : "Pagamento")}</p>
+                    <span className="text-[12px] text-slate-500">{new Date(`${onlyDate(x.data)}T12:00:00`).toLocaleDateString("pt-BR")}</span>
                   </div>
-                  <span className={`text-[11px] font-semibold ${entry ? "text-emerald-600" : "text-rose-600"}`}>{brl(Number(x.valor))}</span>
-                  <MoreHorizontal size={14} className="text-slate-400" />
+                  <span className={`whitespace-nowrap text-[13px] font-semibold tabular-nums ${entry ? "text-emerald-700" : "text-rose-700"}`}>{entry ? "+" : "−"} {brl(Number(x.valor))}</span>
                 </div>
               );
-            }) : <div className="py-12 text-center text-xs text-slate-400">Nenhum lançamento recente.</div>}
-          </div>
-        </Panel>
-
-        <Panel title="Acesso rápido" icon={<Zap size={18} />}>
-          <div className="grid grid-cols-3 gap-2.5">
-            <Quick href="/movimentacoes" icon={<Plus size={19} />} label="Novo lançamento" />
-            <Quick href="/despesas" icon={<FileChartColumn size={19} />} label="Contas a pagar" />
-            <Quick href="/relatorios" icon={<BarChart3 size={19} />} label="Relatórios" />
-            <Quick href="/usuarios" icon={<UsersRound size={19} />} label="Gerenciar usuários" />
-            <Quick href={driveAccountUrl} icon={<Cloud size={19} />} label="Abrir Drive" external />
-            <Quick href="/suporte" icon={<Headphones size={19} />} label="Suporte" />
+            }) : <div className="py-12 text-center text-[13px] text-slate-500">{ready ? "Nenhum lançamento registrado ainda." : fallbackHint}</div>}
           </div>
         </Panel>
       </section>
 
-      <footer className="flex flex-col gap-2 px-2 pt-1 text-[10px] text-slate-400 sm:flex-row sm:items-center sm:justify-between">
-        <span>MW TECH Control &nbsp;•&nbsp; Sistemas e Soluções Digitais &nbsp;•&nbsp; Gestão mais simples. Resultados maiores.</span>
-        <span className="flex items-center gap-3"><span>Privacidade</span><span>Termos de uso</span><span>Suporte</span><span className="flex items-center gap-1.5 text-emerald-600"><i className="size-2 rounded-full bg-emerald-500" /><a href="/monitoramento">Consultar operação</a></span></span>
-      </footer>
+      <section className="grid gap-3 xl:grid-cols-[1fr_1fr_.9fr]">
+        <Panel title="Pendências do dia" icon={<ClipboardList size={18}/>}>
+          <div className="divide-y divide-slate-100">
+            <BusinessRow label="Contas a pagar" detail={ready ? `${plural(pagamentosHoje, "saída")} hoje · ${money(pagarHoje)}` : fallbackHint} href="/despesas" status={pagamentosHoje ? "warning" : "ok"} statusLabel={pagamentosHoje ? "Hoje" : "Em dia"}/>
+            <BusinessRow label="Contas a receber" detail={ready ? `${plural(recebimentosHoje, "entrada")} hoje · ${money(receberHoje)}` : fallbackHint} href="/contas-receber" status={recebimentosHoje ? "info" : "ok"} statusLabel={recebimentosHoje ? "Hoje" : "Em dia"}/>
+            <BusinessRow label="Certidões negativas" detail="Documentos e validades da empresa" href="/certidoes" status="info" statusLabel="Abrir"/>
+            <BusinessRow label="Chamados de suporte" detail="Atendimentos em andamento" href="/suporte" status="info" statusLabel="Abrir"/>
+          </div>
+        </Panel>
+
+        <Panel title="Sistemas e órgãos" icon={<Building2 size={18} />} actionHref="/sistemas">
+          <div className="space-y-2">
+            <InfoRow icon={<Building2 size={16} />} label="Órgãos gerenciados" subtitle="Prefeituras e entidades" value={String(systemsCount)} />
+            <InfoRow icon={<PanelsTopLeft size={16} />} label="Sistemas ativos" subtitle="Em funcionamento" value={String(activeSystemsCount)} />
+            <InfoRow icon={<UsersRound size={16} />} label="Usuários ativos" subtitle="Acessos habilitados" value={String(usersCount)} />
+          </div>
+        </Panel>
+
+        <Panel title="Acesso rápido" icon={<Zap size={18} />}>
+          <div className="grid grid-cols-3 gap-2">
+            <Quick href="/movimentacoes" icon={<Plus size={18} />} label="Novo lançamento" />
+            <Quick href="/despesas" icon={<ReceiptText size={18} />} label="Contas a pagar" />
+            <Quick href="/relatorios" icon={<BarChart3 size={18} />} label="Relatórios" />
+            <Quick href="/documentos-financeiros" icon={<FileChartColumn size={18} />} label="Notas fiscais" />
+            <Quick href={driveAccountUrl} icon={<Cloud size={18} />} label="Abrir Drive" external />
+            <Quick href="/suporte" icon={<Headphones size={18} />} label="Suporte" />
+          </div>
+        </Panel>
+      </section>
+
+      <DriveCard data={drive} loading={driveLoading} error={driveError} refresh={() => loadDrive(true)} />
+
+      <section className="flex flex-wrap items-center gap-3 rounded-2xl border border-dashed border-slate-300 bg-white/60 mw-dark-card px-5 py-4">
+        <span className="grid size-9 shrink-0 place-items-center rounded-lg bg-slate-100 mw-dark-inner text-slate-600"><Plug size={18} /></span>
+        <div className="min-w-0 flex-1">
+          <p className="text-[14px] font-semibold text-[#0b2239]">Integrações fiscais pendentes</p>
+          <p className="mt-0.5 text-[12px] text-slate-500">Emissão de NFS-e, DAS/Simples Nacional, INSS/IRRF e calendário contábil serão exibidos aqui após a integração oficial.</p>
+        </div>
+        <a href="/configuracoes" className="inline-flex items-center gap-1.5 rounded-lg border border-slate-200 bg-white mw-dark-card px-3 py-2 text-[12px] font-semibold text-[#10243a] hover:border-slate-300">Configurar <ChevronRight size={14} /></a>
+      </section>
     </div>
   );
 }
 
-function BusinessRow({ label, detail, status, href }: { label: string; detail: string; status: string; href?: string }) {
-  const content = <><div className="min-w-0 flex-1"><p className="text-sm font-medium">{label}</p><p className="mt-0.5 text-xs text-slate-500">{detail}</p></div><span className="shrink-0 rounded border border-slate-200 px-2 py-1 text-[11px] font-medium text-slate-600">{status}</span></>;
-  return href ? <a href={href} className="flex items-center gap-3 border-l-2 border-l-[#bd975a] px-3 py-3 hover:bg-slate-50">{content}</a> : <div className="flex items-center gap-3 px-3 py-3">{content}</div>;
+const plural = (n: number, word: string) => `${n} ${word}${n === 1 ? "" : "s"}`;
+const compact = (v: number) => v === 0 ? "R$ 0" : `R$ ${new Intl.NumberFormat("pt-BR", { notation: "compact", maximumFractionDigits: 1 }).format(v)}`;
+
+function Delta({ current, previous, label, inverse = false }: { current: number; previous: number; label: string; inverse?: boolean }) {
+  if (!previous) return <span className="capitalize-first">{label}</span>;
+  const pct = ((current - previous) / previous) * 100;
+  const up = pct >= 0;
+  const good = inverse ? !up : up;
+  return <span><span className={`font-semibold ${good ? "text-emerald-700" : "text-rose-700"}`}>{up ? "▲" : "▼"} {Math.abs(pct).toFixed(0)}%</span> <span>vs. mês anterior</span></span>;
 }
 
-function MetricCard({ icon, title, value, hint, href, tone }: { icon: ReactNode; title: string; value: string; hint: string; href: string; tone: "green" | "orange" | "blue" | "purple" }) {
-  const style = {
-    green: "bg-emerald-50 text-emerald-700",
-    orange: "bg-amber-50 text-amber-700",
-    blue: "bg-slate-100 text-[#274c6b]",
-    purple: "bg-slate-100 text-[#274c6b]",
-  }[tone];
+function TodayTile({ label, value, detail, tone, href }: { label: string; value: string; detail: string; tone: "in" | "out"; href: string }) {
   return (
-    <a href={href} className="group relative rounded-xl border border-slate-200 bg-white mw-dark-card px-4 py-3.5 shadow-sm transition-colors hover:border-slate-300">
-      <div className="flex items-start gap-3">
-        <span className={`grid size-10 shrink-0 place-items-center rounded-lg ${style}`}>{icon}</span>
-        <div className="min-w-0 flex-1">
-          <p className="text-[12px] font-medium text-[#334155]">{title}</p>
-          <p className="mt-1 truncate text-[22px] font-semibold tracking-[-.025em] text-[#0b2239]">{value}</p>
-          <p className="mt-1 text-[12px] text-slate-500">{hint}</p>
-          <p className="mt-2 text-right text-[11px] font-medium text-[#245477]">Ver detalhes →</p>
-        </div>
-      </div>
+    <a href={href} className="rounded-xl border border-slate-200 bg-slate-50 mw-dark-inner px-4 py-3 transition-colors hover:border-slate-300">
+      <p className="flex items-center gap-1.5 text-[12px] font-medium text-slate-600">
+        <i className={`size-2 rounded-full ${tone === "in" ? "bg-emerald-500" : "bg-[#d08a63]"}`} />{label}
+      </p>
+      <p className="mt-1 text-[20px] font-bold tracking-[-.02em] text-[#0b2239] tabular-nums"><Amount value={value} /></p>
+      <p className="text-[12px] text-slate-500">{detail}</p>
     </a>
   );
 }
 
-function Panel({ title, icon, subtitle, actionHref, rightLabel, children }: { title: string; icon: ReactNode; subtitle?: string; actionHref?: string; rightLabel?: string; children: ReactNode }) {
+function Amount({ value }: { value: string }) {
+  const match = /^(-?)\s*R\$\s*(.*)$/.exec(value.replace(/ /g, " "));
+  if (!match) return <>{value}</>;
+  return <><span className="mr-1 align-[.18em] text-[.58em] font-semibold text-slate-400">{match[1]}R$</span>{match[2]}</>;
+}
+
+const statusStyles = {
+  ok: "bg-emerald-50 text-emerald-700 ring-emerald-600/15",
+  warning: "bg-amber-50 text-amber-800 ring-amber-600/20",
+  danger: "bg-rose-50 text-rose-700 ring-rose-600/15",
+  info: "bg-slate-100 text-slate-700 ring-slate-500/15",
+};
+const dotStyles = { ok: "bg-emerald-500", warning: "bg-amber-500", danger: "bg-rose-500", info: "bg-slate-400" };
+
+function BusinessRow({ label, detail, status, statusLabel, href }: { label: string; detail: string; status: keyof typeof statusStyles; statusLabel: string; href: string }) {
   return (
-    <section className="rounded-2xl border border-slate-200/90 bg-white mw-dark-card p-4 shadow-sm">
-      <div className="mb-3.5 flex items-center justify-between gap-3">
-        <div className="flex items-center gap-3">
-          <span className="grid size-9 place-items-center rounded-lg bg-slate-50 mw-dark-inner text-[#1f4f7b]">{icon}</span>
-          <div>
-            <h2 className="text-[14px] font-semibold text-[#0b2239]">{title}</h2>
-            {subtitle && <p className="text-[10px] text-slate-400">{subtitle}</p>}
+    <a href={href} className="mw-row-link -mx-2 flex items-center gap-3 rounded-lg px-2 py-3 transition-colors">
+      <div className="min-w-0 flex-1"><p className="text-[13px] font-semibold text-[#17324d]">{label}</p><p className="mt-0.5 truncate text-[12px] text-slate-500">{detail}</p></div>
+      <span className={`mw-status-pill mw-status-${status} inline-flex shrink-0 items-center gap-1.5 rounded-full px-2.5 py-1 text-[11px] font-semibold ring-1 ring-inset ${statusStyles[status]}`}><i className={`size-1.5 rounded-full ${dotStyles[status]}`} />{statusLabel}</span>
+      <ChevronRight size={15} className="shrink-0 text-slate-400" />
+    </a>
+  );
+}
+
+function MetricCard({ icon, title, value, hint, href, tone, valueTone }: { icon: ReactNode; title: string; value: string; hint: ReactNode; href: string; tone: "green" | "orange" | "blue"; valueTone?: "pos" | "neg" }) {
+  const style = {
+    green: "bg-emerald-50 text-emerald-700",
+    orange: "bg-[#f8ece4] text-[#a2603b]",
+    blue: "bg-slate-100 text-[#224466]",
+  }[tone];
+  return (
+    <a href={href} className="group rounded-xl border border-slate-200 bg-white mw-dark-card px-5 py-4 shadow-sm transition hover:border-slate-300 hover:shadow-md">
+      <div className="flex items-center justify-between gap-3">
+        <p className="text-[13px] font-semibold text-[#334155]">{title}</p>
+        <span className={`grid size-9 shrink-0 place-items-center rounded-lg ${style}`}>{icon}</span>
+      </div>
+      <p className={`mt-2 truncate text-[26px] font-bold tracking-[-.025em] tabular-nums ${valueTone === "neg" ? "text-rose-700" : "text-[#0b2239]"}`}><Amount value={value} /></p>
+      <p className="mt-1 flex items-center justify-between gap-2 text-[12px] text-slate-500"><span className="min-w-0 truncate">{hint}</span><ChevronRight size={15} className="shrink-0 text-slate-300 transition group-hover:translate-x-0.5 group-hover:text-slate-500" /></p>
+    </a>
+  );
+}
+
+function Panel({ title, icon, subtitle, actionHref, actionLabel = "Ver todos", children }: { title: string; icon: ReactNode; subtitle?: string; actionHref?: string; actionLabel?: string; children: ReactNode }) {
+  return (
+    <section className="rounded-2xl border border-slate-200/90 bg-white mw-dark-card p-5 shadow-sm">
+      <div className="mb-4 flex items-center justify-between gap-3">
+        <div className="flex min-w-0 items-center gap-3">
+          <span className="grid size-9 shrink-0 place-items-center rounded-lg bg-slate-100 mw-dark-inner text-[#224466]">{icon}</span>
+          <div className="min-w-0">
+            <h2 className="text-[15px] font-semibold text-[#0b2239]">{title}</h2>
+            {subtitle && <p className="text-[12px] text-slate-500">{subtitle}</p>}
           </div>
         </div>
-        {actionHref ? <a href={actionHref} className="text-[10px] font-medium text-blue-600">Ver todos →</a> : rightLabel ? <span className="rounded-lg border border-slate-200 px-2.5 py-1.5 text-[10px] text-slate-500">{rightLabel}</span> : null}
+        {actionHref && <a href={actionHref} className="inline-flex shrink-0 items-center gap-0.5 text-[12px] font-semibold text-mw-accent-strong hover:underline">{actionLabel}<ChevronRight size={14} /></a>}
       </div>
       {children}
     </section>
@@ -294,44 +310,44 @@ function DriveCard({ data, loading, error, refresh }: { data: DriveStorageUsage 
             <span className="absolute bottom-[5px] left-[4px] h-[11px] w-[20px] skew-x-[-28deg] bg-[#1a73e8]" />
             <span className="absolute bottom-[5px] right-[4px] h-[11px] w-[20px] skew-x-[28deg] bg-[#fbbc04]" />
           </span>
-          <div><h2 className="text-[15px] font-semibold text-[#0b2239]">Google Drive</h2><p className="text-[10px] text-slate-400">Armazenamento corporativo da MW TECH</p></div>
+          <div><h2 className="text-[15px] font-semibold text-[#0b2239]">Google Drive</h2><p className="text-[12px] text-slate-400">Armazenamento corporativo da MW TECH</p></div>
         </div>
         <div className="flex items-center gap-2">
-          <a href={driveAccountUrl} target="_blank" rel="noreferrer" className="inline-flex items-center gap-1.5 rounded-lg border border-slate-200 px-3 py-2 text-[10px] font-medium text-slate-600">Abrir no Drive <ExternalLink size={12} /></a>
+          <a href={driveAccountUrl} target="_blank" rel="noreferrer" className="inline-flex items-center gap-1.5 rounded-lg border border-slate-200 px-3 py-2 text-[12px] font-medium text-slate-600">Abrir no Drive <ExternalLink size={12} /></a>
           <button onClick={refresh} className="grid size-8 place-items-center rounded-lg border border-slate-200 text-slate-500"><RefreshCw size={13} className={loading ? "animate-spin" : ""} /></button>
           <button type="button" className="grid size-8 place-items-center rounded-lg border border-slate-200 text-slate-400"><MoreHorizontal size={14} /></button>
         </div>
       </div>
 
-      {error && <p className="mb-3 rounded-lg bg-amber-50 px-3 py-2 text-[10px] text-amber-700">{error}</p>}
+      {error && <p className="mb-3 rounded-lg bg-amber-50 px-3 py-2 text-[12px] text-amber-700">{error}</p>}
 
       <div className="grid gap-4 lg:grid-cols-[.92fr_1.4fr]">
         <div className="rounded-xl bg-[#102a43] p-4 text-white">
-          <p className="text-[10px] font-medium text-slate-300">Uso do armazenamento</p>
+          <p className="text-[12px] font-medium text-slate-300">Uso do armazenamento</p>
           <div className="mt-1.5 flex items-end justify-between gap-3">
             <p className="text-[30px] font-semibold tracking-[-.03em]">{pct.toFixed(1)}%</p>
-            <p className="pb-1 text-[10px] text-slate-300">{Number(data?.usedGb || 0).toFixed(2)} GB de {Number(data?.totalGb || 0).toFixed(0)} GB</p>
+            <p className="pb-1 text-[12px] text-slate-300">{Number(data?.usedGb || 0).toFixed(2)} GB de {Number(data?.totalGb || 0).toFixed(0)} GB</p>
           </div>
           <div className="mt-3 h-2 overflow-hidden rounded-full bg-white/15"><div className="h-full rounded-full bg-mw-accent" style={{ width: `${pct}%` }} /></div>
           <div className="mt-4 grid grid-cols-2 gap-2">
-            <div className="rounded-lg bg-white/[.07] px-3 py-2.5"><p className="text-[10px] text-slate-300">Disponível</p><p className="mt-1 text-[13px] font-semibold">{Number(data?.availableGb || 0).toFixed(2)} GB</p></div>
-            <div className="rounded-lg bg-white/[.07] px-3 py-2.5"><p className="text-[10px] text-slate-300">Plano</p><p className="mt-1 text-[13px] font-semibold">{Number(data?.totalGb || 0).toFixed(0)} GB</p></div>
+            <div className="rounded-lg bg-white/[.07] px-3 py-2.5"><p className="text-[12px] text-slate-300">Disponível</p><p className="mt-1 text-[13px] font-semibold">{Number(data?.availableGb || 0).toFixed(2)} GB</p></div>
+            <div className="rounded-lg bg-white/[.07] px-3 py-2.5"><p className="text-[12px] text-slate-300">Plano</p><p className="mt-1 text-[13px] font-semibold">{Number(data?.totalGb || 0).toFixed(0)} GB</p></div>
           </div>
         </div>
 
         <div>
-          <div className="mb-2 flex items-center justify-between"><p className="text-[11px] font-medium text-[#18324d]">Pastas monitoradas</p><span className="text-[10px] text-slate-400">{folders.length} pasta{folders.length === 1 ? "" : "s"}</span></div>
+          <div className="mb-2 flex items-center justify-between"><p className="text-[11px] font-medium text-[#18324d]">Pastas monitoradas</p><span className="text-[12px] text-slate-400">{folders.length} pasta{folders.length === 1 ? "" : "s"}</span></div>
           <div className="space-y-2">
             {folders.length ? folders.slice(0, 3).map((folder) => (
               <div key={folder.id} className="mw-drive-folder-row flex items-center gap-3 rounded-xl border border-slate-100 bg-slate-50 px-3 py-2.5">
                 <span className="grid size-8 shrink-0 place-items-center rounded-lg bg-blue-50 text-blue-600"><Folder size={16} /></span>
-                <div className="min-w-0 flex-1"><p className="mw-drive-folder-name truncate text-[11px] font-medium text-[#17324d]">{folder.name}</p><p className="mw-drive-folder-meta mt-0.5 text-[10px] text-slate-400">{folder.files} arquivos • {folder.folders} pastas</p></div>
+                <div className="min-w-0 flex-1"><p className="mw-drive-folder-name truncate text-[13px] font-medium text-[#17324d]">{folder.name}</p><p className="mw-drive-folder-meta mt-0.5 text-[12px] text-slate-400">{folder.files} arquivos • {folder.folders} pastas</p></div>
                 <span className="mw-drive-folder-size text-[11px] font-semibold text-[#17324d]">{folder.usedGb.toFixed(2)} GB</span>
                 <MoreHorizontal size={14} className="text-slate-400" />
               </div>
             )) : <div className="rounded-xl border border-dashed border-slate-200 p-6 text-center text-[11px] text-slate-400">Nenhuma pasta monitorada.</div>}
           </div>
-          <a href="/armazenamento" className="mt-2.5 flex min-h-[34px] items-center justify-center gap-2 rounded-lg border border-dashed border-slate-200 text-[10px] font-medium text-blue-600 hover:bg-blue-50/40"><Plus size={14} />Ver armazenamento completo</a>
+          <a href="/armazenamento" className="mt-2.5 flex min-h-[34px] items-center justify-center gap-2 rounded-lg border border-dashed border-slate-200 text-[12px] font-semibold text-mw-accent-strong hover:bg-slate-50"><Plus size={14} />Ver armazenamento completo</a>
         </div>
       </div>
     </section>
@@ -339,11 +355,11 @@ function DriveCard({ data, loading, error, refresh }: { data: DriveStorageUsage 
 }
 
 function InfoRow({ icon, label, subtitle, value, success = false }: { icon: ReactNode; label: string; subtitle: string; value: string; success?: boolean }) {
-  return <div className="flex items-center gap-3 rounded-xl bg-slate-50 mw-dark-inner px-3 py-3"><span className="grid size-8 shrink-0 place-items-center rounded-lg bg-white mw-dark-card text-blue-600 shadow-sm">{icon}</span><div className="min-w-0 flex-1"><p className="text-[11px] font-medium text-[#17324d]">{label}</p><p className="text-[10px] text-slate-400">{subtitle}</p></div><span className={`text-[12px] font-semibold ${success ? "text-emerald-600" : "text-[#17324d]"}`}>{value}</span></div>;
+  return <div className="flex items-center gap-3 rounded-xl bg-slate-50 mw-dark-inner px-3 py-3"><span className="grid size-8 shrink-0 place-items-center rounded-lg bg-white mw-dark-card text-[#224466] shadow-sm">{icon}</span><div className="min-w-0 flex-1"><p className="text-[13px] font-medium text-[#17324d]">{label}</p><p className="text-[12px] text-slate-400">{subtitle}</p></div><span className={`text-[15px] font-bold tabular-nums ${success ? "text-emerald-600" : "text-[#17324d]"}`}>{value}</span></div>;
 }
 
 function Quick({ href, icon, label, external = false }: { href: string; icon: ReactNode; label: string; external?: boolean }) {
-  return <a href={href} target={external ? "_blank" : undefined} rel={external ? "noreferrer" : undefined} className="flex min-h-[76px] flex-col items-center justify-center gap-2 rounded-xl bg-slate-50 mw-dark-inner px-2 text-center text-[10px] font-medium text-[#17324d] transition  hover:bg-blue-50 hover:text-blue-700">{icon}<span>{label}</span></a>;
+  return <a href={href} target={external ? "_blank" : undefined} rel={external ? "noreferrer" : undefined} className="flex min-h-[72px] flex-col items-center justify-center gap-2 rounded-xl bg-slate-50 mw-dark-inner px-2 text-center text-[12px] font-medium text-[#17324d] transition  hover:bg-slate-100 hover:text-[#10243a]">{icon}<span>{label}</span></a>;
 }
 
 function buildChart(rows: Movement[]) {
@@ -357,5 +373,5 @@ function buildChart(rows: Movement[]) {
       entradas: list.filter((x) => x.tipo.includes("entrada")).reduce((sum, x) => sum + Number(x.valor || 0), 0),
       saidas: list.filter((x) => x.tipo.includes("saida")).reduce((sum, x) => sum + Number(x.valor || 0), 0),
     };
-  });
+  }).map((item) => ({ ...item, resultado: item.entradas - item.saidas }));
 }

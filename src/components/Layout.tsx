@@ -11,6 +11,8 @@ import {
   X,
   Bell,
   ChevronDown,
+  ChevronsLeft,
+  ChevronsRight,
   CircleDollarSign,
   PanelsTopLeft,
   LayoutGrid,
@@ -111,7 +113,31 @@ export default function Layout() {
     return () => { document.documentElement.classList.remove("mw-dark"); document.documentElement.style.colorScheme = ""; };
   }, [darkMode]);
   const [open, setOpen] = useState(false);
-  const [contextCollapsed, setContextCollapsed] = useState(false);
+  const [contextCollapsed, setContextCollapsed] = useState(() => {
+    try { return localStorage.getItem("mw-control:context-collapsed") === "1"; } catch { return false; }
+  });
+  useEffect(() => { try { localStorage.setItem("mw-control:context-collapsed", contextCollapsed ? "1" : "0"); } catch { /* opcional */ } }, [contextCollapsed]);
+  const [query, setQuery] = useState("");
+  const [searchOpen, setSearchOpen] = useState(false);
+  const [searchIndex, setSearchIndex] = useState(0);
+  const searchRef = useRef<HTMLInputElement | null>(null);
+  useEffect(() => {
+    const onKey = (event: KeyboardEvent) => {
+      if ((event.ctrlKey || event.metaKey) && event.key.toLowerCase() === "k") {
+        event.preventDefault();
+        searchRef.current?.focus();
+        searchRef.current?.select();
+      }
+    };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, []);
+  const searchResults = useMemo(() => {
+    const normalize = (v: string) => v.normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase();
+    const q = normalize(query.trim());
+    const all = [{ to: "/", label: "Visão geral", section: "Início", icon: House }, ...sidebarSections.flatMap((section) => section.items.map(([to, label, icon]) => ({ to, label, section: section.title, icon })))];
+    return (q ? all.filter((item) => normalize(`${item.label} ${item.section}`).includes(q)) : all).slice(0, 8);
+  }, [query]);
   const [menuOpen, setMenuOpen] = useState<string | null>(null);
   const menuRef = useRef<HTMLElement | null>(null);
   useEffect(() => {
@@ -138,6 +164,7 @@ export default function Layout() {
   const lastSupportStamp = useRef(0);
   const avatarInputRef = useRef<HTMLInputElement | null>(null);
   const loc = useLocation();
+  const goTo = (to: string) => { setQuery(""); setSearchOpen(false); searchRef.current?.blur(); navigate(to); };
   const navigate = useNavigate();
   const { session, logout, refresh } = useAuth();
   const [expandedSections, setExpandedSections] = useState<Record<string, boolean>>(() => {
@@ -147,6 +174,7 @@ export default function Layout() {
   const activeSection = sidebarSections.find((section) =>
     section.items.some(([path]) => loc.pathname === path) || section.items.some(([path]) => path !== "/monitoramento" && activeSidebarPath(loc.pathname, path))
   )?.id;
+  const contextSection = sidebarSections.find((section) => section.id === activeSection);
   useEffect(() => {
     if (!activeSection) return;
     setExpandedSections((current) => current[activeSection] ? current : { ...current, [activeSection]: true });
@@ -341,8 +369,32 @@ export default function Layout() {
                 <img src="/mw-tech-symbol.png" alt="" />
                 <span className="hidden sm:block"><span className="mw-brand-name">MW TECH</span><span className="mw-brand-tagline">Control</span></span>
               </NavLink>
-              <div className="mw-topbar-search hidden md:flex">
-                <Search size={17} /><input aria-label="Buscar no sistema" placeholder="Buscar no sistema..." /><kbd>Ctrl K</kbd>
+              <div className="relative hidden w-full max-w-[440px] md:block">
+                <div className="mw-topbar-search flex">
+                  <Search size={17} />
+                  <input ref={searchRef} aria-label="Buscar no sistema" placeholder="Buscar telas e módulos..." value={query}
+                    onChange={(e) => { setQuery(e.target.value); setSearchIndex(0); }}
+                    onFocus={() => setSearchOpen(true)}
+                    onBlur={() => window.setTimeout(() => setSearchOpen(false), 120)}
+                    onKeyDown={(e) => {
+                      if (e.key === "ArrowDown") { e.preventDefault(); setSearchIndex((i) => Math.min(i + 1, searchResults.length - 1)); }
+                      else if (e.key === "ArrowUp") { e.preventDefault(); setSearchIndex((i) => Math.max(i - 1, 0)); }
+                      else if (e.key === "Enter" && searchResults[searchIndex]) { goTo(searchResults[searchIndex].to); }
+                      else if (e.key === "Escape") { setQuery(""); searchRef.current?.blur(); }
+                    }} />
+                  <kbd>Ctrl K</kbd>
+                </div>
+                {searchOpen && <div className="absolute left-0 right-0 top-12 z-50 overflow-hidden rounded-xl border border-slate-200 bg-white text-slate-900 shadow-lg" role="listbox">
+                  {searchResults.length ? searchResults.map((item, i) => {
+                    const I = item.icon;
+                    return <button key={item.to} type="button" role="option" aria-selected={i === searchIndex} onMouseDown={(e) => { e.preventDefault(); goTo(item.to); }} onMouseEnter={() => setSearchIndex(i)}
+                      className={`flex w-full items-center gap-3 px-3 py-2.5 text-left text-[13px] ${i === searchIndex ? "bg-slate-100" : ""}`}>
+                      <span className="grid size-8 shrink-0 place-items-center rounded-lg bg-slate-100 text-[#224466]"><I size={16} /></span>
+                      <span className="min-w-0 flex-1"><b className="block truncate font-semibold">{item.label}</b><small className="text-[11px] text-slate-500">{item.section}</small></span>
+                      {i === searchIndex && <kbd className="rounded border border-slate-200 px-1.5 text-[10px] text-slate-500">Enter</kbd>}
+                    </button>;
+                  }) : <p className="px-4 py-6 text-center text-[13px] text-slate-500">Nenhuma tela encontrada para “{query}”.</p>}
+                </div>}
               </div>
               <div className="flex-1" />
           <div className="relative flex items-center gap-2 sm:gap-3">
@@ -415,13 +467,17 @@ export default function Layout() {
         <main className="mw-main w-full">
           <div className="mw-container">
             <div className="flex items-start gap-4">
-              <nav aria-label="Navegação contextual" className={`no-print hidden shrink-0 self-start sticky top-32 rounded-lg border border-slate-200 bg-white p-2 text-slate-700 lg:block mw-dark-card ${contextCollapsed ? "w-14" : "w-52"}`}>
-                <button type="button" onClick={() => setContextCollapsed(v => !v)} aria-expanded={!contextCollapsed} aria-label="Recolher ou expandir navegação contextual" className="flex w-full items-center gap-2 rounded-md px-2 py-2 text-xs font-semibold hover:bg-slate-100"><Menu size={17}/>{!contextCollapsed && "Navegação"}</button>
-                <div className="my-2 border-t border-slate-200"/>
-                {(sidebarSections.find(section => section.id === activeSection)?.items ?? sidebarSections.map(section => section.items[0])).map(([to,label,I]) =>
-                  <NavLink key={to} to={to} end={to === "/monitoramento"} title={label} className={({isActive}) => `flex min-h-10 items-center gap-2 rounded-md px-2 py-2 text-xs font-medium ${isActive ? "bg-amber-50 text-amber-900" : "hover:bg-slate-100"}`}><I size={17} className="shrink-0"/>{!contextCollapsed && <span>{label}</span>}</NavLink>
+              {contextSection && <nav aria-label={`Navegação de ${contextSection.title}`} className={`no-print hidden shrink-0 self-start sticky top-32 rounded-xl border border-slate-200 bg-white p-2 text-slate-700 shadow-sm lg:block mw-dark-card ${contextCollapsed ? "w-14" : "w-56"}`}>
+                <div className="flex items-center gap-2 px-2 pb-2 pt-1">
+                  {!contextCollapsed && <><contextSection.icon size={16} className="shrink-0 text-mw-accent-strong" /><span className="min-w-0 flex-1 truncate text-[11px] font-bold uppercase tracking-[.12em] text-slate-500">{contextSection.title}</span></>}
+                  <button type="button" onClick={() => setContextCollapsed(v => !v)} aria-expanded={!contextCollapsed} aria-label={contextCollapsed ? "Expandir menu do departamento" : "Recolher menu do departamento"} title={contextCollapsed ? "Expandir" : "Recolher"} className="grid size-7 shrink-0 place-items-center rounded-md text-slate-500 hover:bg-slate-100">{contextCollapsed ? <ChevronsRight size={16}/> : <ChevronsLeft size={16}/>}</button>
+                </div>
+                <div className="space-y-0.5 border-t border-slate-100 pt-2">
+                {contextSection.items.map(([to,label,I]) =>
+                  <NavLink key={to} to={to} end={to === "/monitoramento"} title={label} className={({isActive}) => `relative flex min-h-9 items-center gap-2.5 rounded-lg px-2.5 py-2 text-[13px] ${isActive ? "bg-mw-accent-soft font-semibold text-[#7c4527] before:absolute before:inset-y-2 before:-left-2 before:w-[3px] before:rounded-r before:bg-mw-accent" : "font-medium hover:bg-slate-100"}`}><I size={16} className="shrink-0"/>{!contextCollapsed && <span className="truncate">{label}</span>}</NavLink>
                 )}
-              </nav>
+                </div>
+              </nav>}
               <div className="min-w-0 flex-1"><Outlet /></div>
             </div>
             <footer className="no-print mt-6 border-t border-slate-200 py-3 text-center text-xs text-slate-500">MW TECH SISTEMAS LTDA · Gestão empresarial integrada</footer>

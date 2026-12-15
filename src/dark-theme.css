@@ -226,3 +226,25 @@ html.mw-dark .mw-finance-dashboard .mw-dark-card :is(a,button):focus-visible{out
     color:#a8bfd2!important;
   }
 }
+
+/* Painel empresarial (2026-12): gráfico, etiquetas de status e linhas de lista. */
+.mw-row-link:hover { background: #f1f5f9; }
+@media screen {
+  html.mw-dark .mw-row-link:hover { background: var(--mw-card-2) !important; }
+  html.mw-dark .mw-result-line .recharts-curve { stroke: #e2e8f0 !important; }
+  html.mw-dark .mw-result-line .recharts-dot { stroke: #e2e8f0 !important; fill: var(--mw-card) !important; }
+  html.mw-dark .mw-result-legend { background: #e2e8f0 !important; }
+  html.mw-dark .mw-status-pill { background: var(--mw-card-2) !important; --tw-ring-color: var(--mw-border) !important; }
+  html.mw-dark .mw-status-ok { color: #69e9b9 !important; }
+  html.mw-dark .mw-status-warning { color: #ffd18c !important; }
+  html.mw-dark .mw-status-danger { color: #ff92a5 !important; }
+  html.mw-dark .mw-status-info { color: var(--mw-text) !important; }
+  html.mw-dark .mw-finance-dashboard :is(.text-emerald-700) { color: #69e9b9 !important; }
+  html.mw-dark .mw-finance-dashboard :is(.text-rose-700) { color: #ff92a5 !important; }
+  html.mw-dark .mw-finance-dashboard .text-mw-accent-strong { color: #e0a27c !important; }
+}
+@media screen {
+  /* Tailwind v4 aplica "divide-*" como borda inferior em todos menos o último filho. */
+  html.mw-dark main [class*="divide-slate-"] > *,
+  html.mw-dark main [class*="divide-gray-"] > * { border-color: var(--mw-border) !important; }
+}
