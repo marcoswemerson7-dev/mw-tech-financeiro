@@ -7,6 +7,7 @@ import { deleteManagedSystem, getManagedSystems, getManagedSystemsCached, saveMa
 // Catálogo visual de implantação: não cria registros no Appwrite nem inventa URLs.
 // Registros efetivamente cadastrados substituem estes rascunhos por chave estável.
 const CATALOG: Array<Partial<ManagedSystem> & { catalogKey: string }> = [
+  {catalogKey:"nexo",orgao:"MW TECH SISTEMAS LTDA",tipo_orgao:"Empresa",sistema:"Gestão Nexo",monitoring_key:"nexo",ambiente:"Produção",status:"implantacao",infraestrutura:"Vercel + Supabase"},
   {catalogKey:"rg",orgao:"Prefeitura Municipal de Ribeiro Gonçalves - PI",tipo_orgao:"Prefeitura",sistema:"Gestão Licita RG",monitoring_key:"rg",ambiente:"Produção",status:"implantacao",infraestrutura:"Vercel + Supabase"},
   {catalogKey:"bg",orgao:"Prefeitura Municipal de Baixa Grande do Ribeiro - PI",tipo_orgao:"Prefeitura",sistema:"Gestão Licita BG",monitoring_key:"bg",ambiente:"Produção",status:"implantacao",infraestrutura:"Vercel + Supabase"},
   {catalogKey:"camara_licita",github_url:"https://github.com/marcoswemerson7-dev/gestao-licita-camara-mwtech",orgao:"Câmara Municipal de Ribeiro Gonçalves - PI",tipo_orgao:"Câmara",sistema:"Gestão Licita Câmara RG",monitoring_key:"camara_licita",ambiente:"Produção",status:"implantacao",infraestrutura:"Vercel + Supabase + Cloudflare R2",supabase_url:"https://supabase.com/dashboard/project/qnitcxoekxkwyqoirdka"},
@@ -20,6 +21,7 @@ function systemKey(item: Partial<ManagedSystem>) {
   if (key) return key;
   const title = normalized(item.sistema);
   const org = normalized(item.orgao);
+  if (title.includes("nexo")) return "nexo";
   if (title.includes("patrimonio")) return "camara_patrimonio";
   if (title.includes("frota")) return "camara_frota";
   if (title.includes("controladoria")) return "rg_controladoria";
@@ -46,7 +48,7 @@ function orgTone(item: Partial<ManagedSystem>): OrgTone {
   return { dot: "bg-amber-500", soft: "bg-amber-50", text: "text-amber-700", ring: "ring-amber-100" };
 }
 
-const COMPLETENESS_FIELDS: Array<keyof ManagedSystem> = ["dominio_url", "acesso_url", "logo_url", "infraestrutura", "github_url", "supabase_url", "vercel_url", "monitoring_key"];
+const COMPLETENESS_FIELDS: Array<keyof ManagedSystem> = ["dominio_url", "acesso_url", "logo_url", "infraestrutura", "github_url", "supabase_url", "supabase_project", "supabase_email", "vercel_url", "monitoring_key", "vercel_email", "drive_url", "drive_email"];
 function completeness(item: Partial<ManagedSystem>) {
   const filled = COMPLETENESS_FIELDS.filter((key) => String(item[key] || "").trim()).length;
   return Math.round((filled / COMPLETENESS_FIELDS.length) * 100);
@@ -58,7 +60,15 @@ type InfraInventory = {
   projects: {project_key:string;provider_ref:string|null;org_key:string;name:string;region:string;status:string;system_name:string|null;organ_name:string|null;dashboard_url:string|null}[];
   links: {email:string;project_key:string;relationship_status:string;notes:string|null}[];
 };
-const INFRA_SYSTEM_KEYS: Record<string,string> = {rg:"licita-rg",bg:"licita-bg",camara_licita:"camara-licita",camara_frota:"frota-camara",camara_patrimonio:"camara-patrimonio"};
+// Produção READY e domínios verificados na Vercel em 15/12/2026. Não equivale a teste funcional.
+const VERIFIED_DEPLOYMENTS: Record<string,string[]> = {"rg":["www.gestaolicitarg.com.br","gestao-licitacoes-pmrg","gestao-licitacoes-mwtech","ativo"],"bg":["www.gestaolicitabrg.com.br","gestao-licitacoes-pmbgr","gestao-licitacoes-mwtech","ativo"],"camara_licita":["camara-rg.gestaolicitacoes.com.br","gestao-licita-camara-mwtech","gestao-licita-camara-mwtech","ativo"],"camara_frota":["frota-camara-rg.mwtechsistemas.com.br","frotagov-mwtech","frotagov-mwtech","ativo"],"camara_patrimonio":["patrimonio-camara-rg.mwtechsistemas.com.br","patrimonio_mwtech","patrimonio_mwtech","ativo"],"rg_controladoria":["mw-tech-controladoria.vercel.app","mw-tech-controladoria","mw-tech-controladoria","suspenso"],"nexo":["nexo.mwtechsistemas.com.br","gestao-nexo-mwtech","gestao-nexo-mwtech","implantacao"]};
+function mergeDeployment(item:ManagedSystem):ManagedSystem {
+ const v=VERIFIED_DEPLOYMENTS[systemKey(item)]; if(!v)return item;
+ const [domain,project,repo,status]=v;
+ const infra=item.infraestrutura||"Vercel";
+ return {...item,dominio_url:item.dominio_url||"https://"+domain,acesso_url:item.acesso_url||"https://"+domain,github_url:item.github_url||"https://github.com/marcoswemerson7-dev/"+repo,vercel_url:item.vercel_url||"https://vercel.com/marcos-wemerson-s-projects/"+project,infraestrutura:infra.includes("Supabase")?infra:infra+" + Supabase",status:item.status==="inativo"||item.status==="suspenso"?item.status:status};
+}
+const INFRA_SYSTEM_KEYS: Record<string,string> = {rg:"licita-rg",bg:"licita-bg",camara_licita:"camara-licita",camara_frota:"frota-camara",camara_patrimonio:"camara-patrimonio",nexo:"nexo"};
 function mergeInfra(item:ManagedSystem, inventory:InfraInventory|null):ManagedSystem {
   if(!inventory)return item;
   const ref = item.supabase_url?.match(/(?:project\/|https?:\/\/)([a-z0-9]{20})(?:[./]|$)/i)?.[1];
@@ -132,7 +142,7 @@ export default function Systems() {
     const missing = CATALOG.filter(item => !existing.has(item.catalogKey)).map(item => ({
       ...item, id: "catalog:" + item.catalogKey, created_at: "", updated_at: "",
     } as ManagedSystem));
-    return [...rows, ...missing].map(item=>mergeInfra(item,inventory)).sort((a,b) => a.tipo_orgao.localeCompare(b.tipo_orgao,"pt-BR") || a.orgao.localeCompare(b.orgao,"pt-BR") || a.sistema.localeCompare(b.sistema,"pt-BR"));
+    return [...rows, ...missing].map(item=>mergeDeployment(mergeInfra(item,inventory))).sort((a,b) => a.tipo_orgao.localeCompare(b.tipo_orgao,"pt-BR") || a.orgao.localeCompare(b.orgao,"pt-BR") || a.sistema.localeCompare(b.sistema,"pt-BR"));
   }, [rows, inventory]);
   const visible = useMemo(() => catalogRows.filter((item) =>
     (!environment || item.ambiente === environment) &&
@@ -141,8 +151,8 @@ export default function Systems() {
   ), [catalogRows, environment, query, status]);
   const stats = useMemo(() => ({
     total: catalogRows.length,
-    ativos: catalogRows.filter((x) => !x.id.startsWith("catalog:") && x.status === "ativo").length,
-    implantacao: catalogRows.filter((x) => x.id.startsWith("catalog:") || x.status === "implantacao").length,
+    ativos: catalogRows.filter((x) => x.status === "ativo").length,
+    implantacao: catalogRows.filter((x) => x.status === "implantacao").length,
     orgaos: new Set(catalogRows.map((x) => x.orgao)).size,
   }), [catalogRows]);
   const groups = useMemo(() => {
@@ -290,8 +300,8 @@ const STATUS_STYLE: Record<string, { label: string; cls: string; dot: string; ic
   rascunho: { label: "Cadastro pendente", cls: "bg-slate-50 text-slate-600 ring-slate-400/30", dot: "bg-slate-300", icon: CircleDashed },
 };
 function StatusPill({ item }: { item: ManagedSystem }) {
-  const st = STATUS_STYLE[item.id.startsWith("catalog:") ? "rascunho" : item.status] || STATUS_STYLE.ativo;
-  return <span className={`sys-status sys-status--${item.id.startsWith("catalog:") ? "rascunho" : item.status} inline-flex shrink-0 items-center gap-1.5 whitespace-nowrap rounded-full px-2.5 py-1 text-[11px] font-semibold ring-1 ring-inset ${st.cls}`}><i className={`size-1.5 rounded-full ${st.dot}`}/>{st.label}</span>;
+  const st = STATUS_STYLE[item.status] || STATUS_STYLE.ativo;
+  return <span className={`sys-status sys-status--${item.status} inline-flex shrink-0 items-center gap-1.5 whitespace-nowrap rounded-full px-2.5 py-1 text-[11px] font-semibold ring-1 ring-inset ${st.cls}`}><i className={`size-1.5 rounded-full ${st.dot}`}/>{st.label}</span>;
 }
 function Stat({ icon, label, value, tone }: { icon: any; label: string; value: number; tone: string }) {
   return <div className="flex items-center gap-3 rounded-xl border border-slate-200 bg-white px-4 py-3.5 shadow-sm mw-dark-card"><span className={`grid size-10 shrink-0 place-items-center rounded-lg ${tone}`}>{icon}</span><div><p className="text-[22px] font-bold leading-none tracking-tight text-[#0f1c2c] tabular-nums">{value}</p><p className="mt-1 text-[12px] font-medium text-slate-500">{label}</p></div></div>;
@@ -325,6 +335,7 @@ function SystemCard({ item, onEdit, onRemove, busy }: { item: ManagedSystem; onE
       </div>
       <StatusPill item={item} />
     </div>
+    {VERIFIED_DEPLOYMENTS[systemKey(item)] && <p className="mx-5 mb-3 text-[11px] text-slate-500">Publicação Vercel verificada em 15/12/2026 · funcionamento interno não testado.</p>}
     <dl className="mx-5 divide-y divide-slate-100 rounded-lg border border-slate-100 text-[13px]">
       <div className="flex items-center gap-3 px-3 py-2.5"><dt className="flex w-28 shrink-0 items-center gap-2 text-slate-500"><Globe2 size={14}/>Domínio</dt><dd className="min-w-0 flex-1 truncate font-medium">{item.dominio_url ? <a href={safeUrl(item.dominio_url)} target="_blank" rel="noreferrer" className="text-[#10243a] hover:underline">{item.dominio_url.replace(/^https?:\/\//, "")}</a> : <span className="text-slate-400">Não informado</span>}</dd></div>
       <div className="flex items-center gap-3 px-3 py-2.5"><dt className="flex w-28 shrink-0 items-center gap-2 text-slate-500"><Server size={14}/>Infraestrutura</dt><dd className="flex min-w-0 flex-1 flex-wrap gap-1">{chips.length ? chips.map((c) => <span key={c} className="rounded-md bg-slate-100 px-1.5 py-0.5 text-[11px] font-semibold text-slate-700">{c}</span>) : <span className="text-slate-400">Não informado</span>}</dd></div>
@@ -342,13 +353,14 @@ function SystemCard({ item, onEdit, onRemove, busy }: { item: ManagedSystem; onE
         <QuickLink href={item.drive_url} title="Pasta Google Drive" icon={<FolderOpen size={15}/>} />
       </div>}
     </div>
-    <details className="mx-5 mt-3 rounded-lg border border-slate-100 text-[13px]">
+    <details open className="mx-5 mt-3 rounded-lg border border-slate-100 text-[13px]">
       <summary className="cursor-pointer select-none px-3 py-2 font-semibold text-slate-600 hover:text-[#10243a]">Contas e projetos vinculados</summary>
       <dl className="grid gap-2 px-3 pb-3 pt-1">
         <TechnicalDetail label="Projeto Supabase" value={item.supabase_project} />
         <TechnicalDetail label="Painel Supabase" value={supabaseDashboardUrl(item.supabase_url)} link />
         <TechnicalDetail label="E-mail Supabase" value={item.supabase_email} />
         <TechnicalDetail label="Repositório GitHub" value={item.github_url} link />
+        <TechnicalDetail label="Painel Vercel" value={item.vercel_url} link />
         <TechnicalDetail label="E-mail Vercel" value={item.vercel_email} />
         <TechnicalDetail label="Pasta Google Drive" value={item.drive_url} link />
         <TechnicalDetail label="E-mail Google Drive" value={item.drive_email} />
