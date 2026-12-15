@@ -17,6 +17,10 @@ import {
   Plus,
   RefreshCw,
   Sun,
+  ShieldCheck,
+  ReceiptText,
+  Calculator,
+  ClipboardList,
   UsersRound,
   Zap,
 } from "lucide-react";
@@ -35,6 +39,7 @@ export default function Dashboard() {
   const { session } = useAuth();
   const [rows, setRows] = useState<Movement[]>([]);
   const [account, setAccount] = useState(0);
+  const [financeStatus, setFinanceStatus] = useState<"loading" | "ready" | "unavailable">("loading");
   const [drive, setDrive] = useState<DriveStorageUsage | null>(null);
   const [driveLoading, setDriveLoading] = useState(true);
   const [driveError, setDriveError] = useState("");
@@ -43,11 +48,12 @@ export default function Dashboard() {
   const [usersCount, setUsersCount] = useState(0);
 
   useEffect(() => {
-    if (!isConfigured) return;
+    if (!isConfigured) { setFinanceStatus("unavailable"); return; }
     Promise.all([getMovements(500), getAccounts()]).then(([movements, accounts]) => {
       setRows(movements);
       setAccount(accounts.reduce((sum, item) => sum + Number(item.saldo_atual || 0), 0));
-    });
+      setFinanceStatus("ready");
+    }).catch(() => setFinanceStatus("unavailable"));
     getManagedSystems().then((systems) => {
       setSystemsCount(systems.length);
       setActiveSystemsCount(systems.filter((item: ManagedSystem) => item.status === "ativo").length);
@@ -73,13 +79,17 @@ export default function Dashboard() {
   useEffect(() => loadDrive(false), []);
 
   const now = new Date();
-  const month = now.toISOString().slice(0, 7);
-  const today = now.toISOString().slice(0, 10);
+  const today = new Intl.DateTimeFormat("en-CA", { timeZone: "America/Fortaleza", year: "numeric", month: "2-digit", day: "2-digit" }).format(now);
+  const month = today.slice(0, 7);
   const current = rows.filter((x) => onlyDate(x.data).startsWith(month));
   const receberHoje = current.filter((x) => x.tipo.includes("entrada") && onlyDate(x.data) === today).reduce((sum, x) => sum + Number(x.valor || 0), 0);
   const pagarHoje = current.filter((x) => x.tipo.includes("saida") && onlyDate(x.data) === today).reduce((sum, x) => sum + Number(x.valor || 0), 0);
   const recebimentosHoje = current.filter((x) => x.tipo.includes("entrada") && onlyDate(x.data) === today).length;
   const pagamentosHoje = current.filter((x) => x.tipo.includes("saida") && onlyDate(x.data) === today).length;
+  const entradasMes = current.filter(x => x.tipo.includes("entrada")).reduce((sum,x) => sum + Number(x.valor || 0),0);
+  const saidasMes = current.filter(x => x.tipo.includes("saida")).reduce((sum,x) => sum + Number(x.valor || 0),0);
+  const money = (value: number) => financeStatus === "ready" ? brl(value) : "—";
+  const financeHint = financeStatus === "ready" ? "Movimentações carregadas (até 500)" : financeStatus === "loading" ? "Carregando dados" : "Consulta indisponível";
   const chart = useMemo(() => buildChart(rows), [rows]);
   const recent = rows.slice(0, 4);
   const displayName = String(session?.name || session?.email?.split("@")[0] || "Administrador").trim();
@@ -92,8 +102,8 @@ export default function Dashboard() {
         <div className="relative grid gap-4 xl:grid-cols-[1.3fr_.72fr_.65fr] xl:items-center">
           <div>
             <p className="text-[11px] font-semibold uppercase tracking-[.18em] text-mw-accent-strong">MW TECH Control</p>
-            <h1 className="mt-1 text-[28px] font-semibold tracking-[-.025em] text-[#0b2239] sm:text-[32px]">Painel executivo</h1>
-            <p className="mt-1 text-[13px] text-slate-500">Indicadores essenciais da operação, reunidos em um só lugar.</p>
+            <h1 className="mt-1 text-[28px] font-semibold tracking-[-.025em] text-[#0b2239] sm:text-[32px]">Painel empresarial</h1>
+            <p className="mt-1 text-[13px] text-slate-500">MW TECH SISTEMAS LTDA · Gestão financeira, fiscal e operacional.</p>
           </div>
 
           <div className="rounded-xl border border-slate-200 bg-slate-50 mw-dark-inner/70 px-4 py-3">
@@ -108,22 +118,55 @@ export default function Dashboard() {
 
           <div className="rounded-xl border border-slate-200 bg-slate-50 mw-dark-inner/70 px-4 py-3">
             <div className="flex items-start gap-3">
-              <span className="mt-1 size-3 shrink-0 rounded-full bg-emerald-500 ring-4 ring-emerald-50" />
+              <span className="mt-1 size-3 shrink-0 rounded-full bg-slate-400 ring-4 ring-slate-100" />
               <div>
                 <p className="text-[12px] font-medium text-slate-600">Status do ambiente</p>
-                <p className="mt-0.5 text-[15px] font-semibold text-[#0b2239]">Operação normal</p>
-                <p className="mt-1 text-[12px] text-slate-600">Todos os sistemas funcionando.</p>
+                <p className="mt-0.5 text-[15px] font-semibold text-[#0b2239]">Acompanhar operação</p>
+                <p className="mt-1 text-[12px] text-slate-600"><a href="/monitoramento" className="underline">Consultar monitoramento</a></p>
               </div>
             </div>
           </div>
         </div>
       </section>
 
-      <section className="grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
-        <MetricCard icon={<ArrowUpRight size={22} />} title="A receber hoje" value={brl(receberHoje)} hint={`${recebimentosHoje} lançamento${recebimentosHoje === 1 ? "" : "s"}`} href="/movimentacoes" tone="green" />
-        <MetricCard icon={<ArrowDownRight size={22} />} title="A pagar hoje" value={brl(pagarHoje)} hint={`${pagamentosHoje} lançamento${pagamentosHoje === 1 ? "" : "s"}`} href="/despesas" tone="orange" />
-        <MetricCard icon={<Landmark size={22} />} title="Saldo em caixa" value={brl(account)} hint="Saldo consolidado" href="/caixa" tone="blue" />
-        <MetricCard icon={<UsersRound size={22} />} title="Usuários ativos" value={String(usersCount)} hint="Acessos habilitados" href="/usuarios" tone="blue" />
+      <section className="grid gap-3 sm:grid-cols-2 2xl:grid-cols-4">
+        <MetricCard icon={<Landmark size={20}/>} title="Saldo consolidado" value={money(account)} hint={financeStatus === "ready" ? "Contas bancárias" : financeHint} href="/caixa" tone="blue"/>
+        <MetricCard icon={<ArrowUpRight size={20}/>} title="Entradas do mês" value={money(entradasMes)} hint={financeHint} href="/movimentacoes" tone="green"/>
+        <MetricCard icon={<ArrowDownRight size={20}/>} title="Saídas do mês" value={money(saidasMes)} hint={financeHint} href="/despesas" tone="orange"/>
+        <MetricCard icon={<ReceiptText size={20}/>} title="Notas fiscais emitidas" value="—" hint="Consulta oficial não integrada" href="/documentos-financeiros" tone="blue"/>
+      </section>
+      <section className="grid gap-3 xl:grid-cols-2">
+        <Panel title="Regularidade empresarial" icon={<ShieldCheck size={18}/>} actionHref="/certidoes">
+          <div className="divide-y divide-slate-200">
+            <BusinessRow label="Certidões negativas" detail="Consultar documentos e validades" href="/certidoes" status="Consultar"/>
+            <BusinessRow label="Taxas e contribuições" detail="Sem consulta oficial integrada" status="Não verificado"/>
+            <BusinessRow label="Obrigações contábeis" detail="Sem calendário fiscal integrado" status="Não integrado"/>
+            <BusinessRow label="Certificado digital A1" detail="Validação do emissor ainda necessária" status="Não verificado"/>
+          </div>
+        </Panel>
+        <Panel title="Impostos e obrigações" icon={<Calculator size={18}/>}>
+          <div className="divide-y divide-slate-200">
+            <BusinessRow label="DAS · Simples Nacional" detail="Valor e vencimento não consultados" status="A consultar"/>
+            <BusinessRow label="INSS / IRRF" detail="Quando aplicável" status="A consultar"/>
+            <BusinessRow label="Previsão de impostos" detail="Depende de receita fiscal e regime validados" status="Não calculado"/>
+          </div>
+          <p className="mt-3 text-xs text-slate-500">Ausência de dados não significa ausência de débitos.</p>
+        </Panel>
+        <Panel title="Notas fiscais recentes" icon={<ReceiptText size={18}/>} actionHref="/documentos-financeiros">
+          <div className="overflow-x-auto">
+            <table className="w-full text-left text-xs"><thead><tr className="border-b border-slate-200 text-slate-500"><th className="py-2">Nº</th><th>Tomador</th><th>Valor</th><th>Situação</th></tr></thead><tbody><tr><td colSpan={4} className="py-6 text-center text-slate-500">Consulta estruturada de notas ainda não integrada. Os documentos existentes continuam disponíveis no módulo fiscal.</td></tr></tbody></table>
+          </div>
+          <a href="/documentos-financeiros" className="inline-flex items-center gap-2 rounded-md bg-[#142b40] px-3 py-2 text-xs font-semibold text-white"><Plus size={15}/> Preparar NFS-e</a>
+          <p className="mt-2 text-xs text-slate-500">Rascunho para conferência, sem transmissão oficial.</p>
+        </Panel>
+        <Panel title="Solicitações e pendências" icon={<ClipboardList size={18}/>}>
+          <div className="divide-y divide-slate-200">
+            <BusinessRow label="Contas a pagar" detail={financeStatus === "ready" ? pagamentosHoje + " movimentações de saída hoje · " + money(pagarHoje) : financeHint} href="/despesas" status="Abrir"/>
+            <BusinessRow label="Contas a receber" detail={financeStatus === "ready" ? recebimentosHoje + " movimentações de entrada hoje · " + money(receberHoje) : financeHint} href="/contas-receber" status="Abrir"/>
+            <BusinessRow label="Agenda e compromissos" detail="Consultar tarefas cadastradas" href="/agenda" status="Abrir"/>
+            <BusinessRow label="Solicitações de suporte" detail="Acompanhar chamados" href="/suporte" status="Abrir"/>
+          </div>
+        </Panel>
       </section>
 
       <section className="grid gap-3 xl:grid-cols-[2.1fr_.82fr]">
@@ -132,7 +175,7 @@ export default function Dashboard() {
           <div className="space-y-2.5">
             <InfoRow icon={<Building2 size={16} />} label="Órgãos gerenciados" subtitle="Prefeituras e entidades" value={String(systemsCount)} />
             <InfoRow icon={<PanelsTopLeft size={16} />} label="Sistemas ativos" subtitle="Em funcionamento" value={String(activeSystemsCount)} />
-            <InfoRow icon={<Link2 size={16} />} label="Integrações" subtitle="Conectadas e operacionais" value="Ativas" success />
+            <InfoRow icon={<Link2 size={16} />} label="Usuários ativos" subtitle="Acessos cadastrados" value={String(usersCount)} />
           </div>
         </Panel>
       </section>
@@ -188,10 +231,15 @@ export default function Dashboard() {
 
       <footer className="flex flex-col gap-2 px-2 pt-1 text-[10px] text-slate-400 sm:flex-row sm:items-center sm:justify-between">
         <span>MW TECH Control &nbsp;•&nbsp; Sistemas e Soluções Digitais &nbsp;•&nbsp; Gestão mais simples. Resultados maiores.</span>
-        <span className="flex items-center gap-3"><span>Privacidade</span><span>Termos de uso</span><span>Suporte</span><span className="flex items-center gap-1.5 text-emerald-600"><i className="size-2 rounded-full bg-emerald-500" />Todos os sistemas operacionais</span></span>
+        <span className="flex items-center gap-3"><span>Privacidade</span><span>Termos de uso</span><span>Suporte</span><span className="flex items-center gap-1.5 text-emerald-600"><i className="size-2 rounded-full bg-emerald-500" /><a href="/monitoramento">Consultar operação</a></span></span>
       </footer>
     </div>
   );
+}
+
+function BusinessRow({ label, detail, status, href }: { label: string; detail: string; status: string; href?: string }) {
+  const content = <><div className="min-w-0 flex-1"><p className="text-sm font-medium">{label}</p><p className="mt-0.5 text-xs text-slate-500">{detail}</p></div><span className="shrink-0 rounded border border-slate-200 px-2 py-1 text-[11px] font-medium text-slate-600">{status}</span></>;
+  return href ? <a href={href} className="flex items-center gap-3 border-l-2 border-l-[#bd975a] px-3 py-3 hover:bg-slate-50">{content}</a> : <div className="flex items-center gap-3 px-3 py-3">{content}</div>;
 }
 
 function MetricCard({ icon, title, value, hint, href, tone }: { icon: ReactNode; title: string; value: string; hint: string; href: string; tone: "green" | "orange" | "blue" | "purple" }) {
