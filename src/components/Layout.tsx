@@ -43,14 +43,15 @@ import { changeUserPassword, updateUserProfile } from "../services/userProfile";
 import { useCertidoesNotifications } from "./certidoes/useCertidoesNotifications";
 
 type SidebarItem = readonly [string, string, typeof House];
-type SidebarSection = { id: string; title: string; icon: typeof House; items: readonly SidebarItem[] };
+type SidebarSection = { id: string; title: string; icon: typeof House; items: readonly SidebarItem[]; hidden?: readonly SidebarItem[] };
 
 const sidebarSections: SidebarSection[] = [
   { id: "financeiro", title: "Financeiro", icon: Wallet, items: [
     ["/caixa", "Caixa", Wallet], ["/movimentacoes", "Entradas e saídas", CircleDollarSign],
-    ["/contas", "Contas bancárias", Landmark], ["/despesas", "Contas a pagar", Wallet],
-    ["/contas-receber", "Contas a receber", CircleDollarSign], ["/receitas", "Receitas", Wallet],
-    ["/retiradas", "Retiradas", Wallet], ["/relatorios", "Relatórios financeiros", FileChartColumn],
+    ["/despesas", "Contas a pagar", Wallet], ["/contas-receber", "Contas a receber", CircleDollarSign],
+    ["/contas", "Contas bancárias", Landmark], ["/relatorios", "Relatórios financeiros", FileChartColumn],
+  ], hidden: [
+    ["/receitas", "Receitas", Wallet], ["/retiradas", "Retiradas", Wallet],
   ] },
   { id: "fiscal", title: "Fiscal", icon: Files, items: [
     ["/documentos-financeiros", "Notas fiscais", Files], ["/certidoes", "Central de Certidões", BadgeCheck],
@@ -63,14 +64,15 @@ const sidebarSections: SidebarSection[] = [
     ["/escritorio-virtual", "Escritório Virtual IA", UsersRound],
   ] },
   { id: "sistemas", title: "Tecnologia", icon: LayoutGrid, items: [
-    ["/central-sistemas", "Central de Sistemas", LayoutGrid], ["/sistemas", "Sistemas e órgãos", PanelsTopLeft],
-    ["/projetos-codigo", "Projetos / Código", Code2], ["/monitoramento", "Monitoramento", Activity],
-    ["/monitoramento/tecnico", "Monitoramento técnico", Monitor], ["/monitoramento/incidentes", "Central de Incidentes", Siren],
+    ["/sistemas", "Sistemas e órgãos", PanelsTopLeft], ["/central-sistemas", "Central de Sistemas", LayoutGrid],
+    ["/monitoramento", "Monitoramento", Activity], ["/projetos-codigo", "Projetos / Código", Code2],
     ["/acesso-remoto", "Acesso remoto", Monitor], ["/suporte", "Central de Suporte", Headphones],
+  ], hidden: [
+    ["/monitoramento/tecnico", "Monitoramento técnico", Monitor], ["/monitoramento/incidentes", "Central de Incidentes", Siren],
+    ["/monitoramento/usuarios", "Usuários monitorados", UserRound], ["/monitoramento/auditoria", "Auditoria de acessos", ShieldCheck],
   ] },
   { id: "administracao", title: "Administração", icon: Settings, items: [
-    ["/armazenamento", "Documentos / Google Drive", Cloud], ["/usuarios", "Usuários e acessos", UsersRound],
-    ["/monitoramento/usuarios", "Usuários monitorados", UserRound], ["/monitoramento/auditoria", "Auditoria de acessos", ShieldCheck],
+    ["/usuarios", "Usuários e acessos", UsersRound], ["/armazenamento", "Documentos / Google Drive", Cloud],
     ["/configuracoes", "Configurações", Settings],
   ] },
 ];
@@ -135,7 +137,7 @@ export default function Layout() {
   const searchResults = useMemo(() => {
     const normalize = (v: string) => v.normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase();
     const q = normalize(query.trim());
-    const all = [{ to: "/", label: "Visão geral", section: "Início", icon: House }, ...sidebarSections.flatMap((section) => section.items.map(([to, label, icon]) => ({ to, label, section: section.title, icon })))];
+    const all = [{ to: "/", label: "Visão geral", section: "Início", icon: House }, ...sidebarSections.flatMap((section) => [...section.items, ...(section.hidden ?? [])].map(([to, label, icon]) => ({ to, label, section: section.title, icon })))];
     return (q ? all.filter((item) => normalize(`${item.label} ${item.section}`).includes(q)) : all).slice(0, 8);
   }, [query]);
   const [menuOpen, setMenuOpen] = useState<string | null>(null);
@@ -172,7 +174,7 @@ export default function Layout() {
     catch { return {}; }
   });
   const activeSection = sidebarSections.find((section) =>
-    section.items.some(([path]) => loc.pathname === path) || section.items.some(([path]) => path !== "/monitoramento" && activeSidebarPath(loc.pathname, path))
+    [...section.items, ...(section.hidden ?? [])].some(([path]) => activeSidebarPath(loc.pathname, path))
   )?.id;
   const contextSection = sidebarSections.find((section) => section.id === activeSection);
   const navSection: { title: string; icon: typeof House; items: readonly SidebarItem[] } = contextSection ?? {
@@ -350,7 +352,7 @@ export default function Layout() {
               </button>
               {expanded && <div id={panelId} className="ml-5 space-y-0.5 border-l border-white/15 py-1 pl-3">
                 {section.items.map(([to, label, I]) =>
-                  <NavLink key={to} to={to} end={to === "/monitoramento"} onClick={closeMenus} className={navClass}>
+                  <NavLink key={to} to={to} onClick={closeMenus} className={navClass}>
                     <I size={16} className="shrink-0" strokeWidth={1.9} />
                     <span className="min-w-0 leading-5">{label}</span>
                   </NavLink>
@@ -455,7 +457,7 @@ export default function Layout() {
                     <p className="mw-mainnav-panel-title">{section.title}</p>
                     <div className={`grid gap-1 ${wide ? "grid-cols-2" : ""}`}>
                       {section.items.map(([to, label, I]) =>
-                        <NavLink key={to} to={to} end={to === "/monitoramento"} role="menuitem" onClick={closeMenus} className={({ isActive }) => `mw-mainnav-link ${isActive ? "is-active" : ""}`}>
+                        <NavLink key={to} to={to} role="menuitem" onClick={closeMenus} className={({ isActive }) => `mw-mainnav-link ${isActive ? "is-active" : ""}`}>
                           <span className="mw-mainnav-link-icon"><I size={16} strokeWidth={1.9} /></span>
                           <span className="min-w-0 truncate">{label}</span>
                         </NavLink>
@@ -478,7 +480,7 @@ export default function Layout() {
                 </div>
                 <div className="space-y-0.5 border-t border-slate-100 pt-2">
                 {navSection.items.map(([to,label,I]) =>
-                  <NavLink key={to} to={to} end={to === "/" || to === "/monitoramento"} title={label} className={({isActive}) => `relative flex min-h-9 items-center gap-2.5 rounded-lg px-2.5 py-2 text-[13px] ${isActive ? "bg-mw-accent-soft font-semibold text-[#7c4527] before:absolute before:inset-y-2 before:-left-2 before:w-[3px] before:rounded-r before:bg-mw-accent" : "font-medium hover:bg-slate-100"}`}><I size={16} className="shrink-0"/>{!contextCollapsed && <span className="truncate">{label}</span>}</NavLink>
+                  <NavLink key={to} to={to} end={to === "/"} title={label} className={({isActive}) => `relative flex min-h-9 items-center gap-2.5 rounded-lg px-2.5 py-2 text-[13px] ${isActive ? "bg-mw-accent-soft font-semibold text-[#7c4527] before:absolute before:inset-y-2 before:-left-2 before:w-[3px] before:rounded-r before:bg-mw-accent" : "font-medium hover:bg-slate-100"}`}><I size={16} className="shrink-0"/>{!contextCollapsed && <span className="truncate">{label}</span>}</NavLink>
                 )}
                 </div>
               </nav>

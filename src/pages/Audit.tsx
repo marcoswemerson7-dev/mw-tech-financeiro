@@ -1,10 +1,11 @@
 import { useEffect, useMemo, useState } from "react";
-import { Link, useSearchParams } from "react-router-dom";
+import { useSearchParams } from "react-router-dom";
 import {
-  Activity, AlertTriangle, ArrowLeft, CalendarDays, Database, Download, Eye,
+  Activity, AlertTriangle, CalendarDays, Database, Download, Eye,
   FileDown, FileText, Filter, RefreshCw, Search, ShieldCheck, UserRound, X
 } from "lucide-react";
 import { account } from "../lib/appwrite";
+import { MonitoringTabs } from "../components/MonitoringTabs";
 
 type AuditRow = {
   id?: string;
@@ -255,9 +256,9 @@ export default function Audit() {
   const inputClass = "h-10 rounded-xl border border-slate-200 bg-white px-3 text-sm font-semibold text-slate-700 outline-none focus:border-blue-400";
 
   return <div className="mx-auto w-full max-w-[1480px] space-y-6">
+    <MonitoringTabs />
     <div className="flex flex-col gap-4 xl:flex-row xl:items-end xl:justify-between">
       <div>
-        <Link to="/monitoramento" className="mb-3 inline-flex items-center gap-2 text-xs font-semibold text-blue-700 hover:text-blue-900"><ArrowLeft size={15}/> Voltar ao monitoramento</Link>
         <div className="mb-2 flex items-center gap-2 text-xs font-semibold uppercase tracking-[.16em] text-[#b57b19]"><ShieldCheck size={16}/> Auditoria do sistema</div>
         <h1 className="text-3xl font-semibold tracking-tight text-[#07182d]">{systemName}</h1>
         <p className="mt-1 text-sm text-slate-500">Histórico individual deste órgão. Os dados de outros clientes não são misturados nesta visão.</p>

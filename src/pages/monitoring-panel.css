@@ -471,3 +471,75 @@ html.mw-dark .mw-monitor-panel .mp-performance-stats{background:rgba(5,17,29,.45
   .mw-monitor-panel .mp-market-chart .mp-live-pulse path.recharts-area-curve,
   .mw-monitor-panel .mp-market-chart path.mp-live-pulse { filter: none; }
 }
+
+/* ===== Central de monitoramento: abas compartilhadas + barra de ferramentas ===== */
+.mw-monitor-tabs {
+  display: flex; flex-wrap: wrap; align-items: center; gap: 12px 20px;
+  border-bottom: 1px solid var(--mw-border);
+  margin-bottom: 4px;
+}
+.mw-monitor-tabs-title {
+  font-size: 11px; font-weight: 700; letter-spacing: .08em; text-transform: uppercase;
+  color: var(--mw-muted);
+}
+.mw-monitor-tabs-list { display: flex; gap: 2px; overflow-x: auto; scrollbar-width: none; }
+.mw-monitor-tabs-list::-webkit-scrollbar { display: none; }
+.mw-monitor-tab {
+  position: relative; display: inline-flex; align-items: center; gap: 7px; white-space: nowrap;
+  padding: 10px 12px 11px; font-size: 13px; font-weight: 600; color: var(--mw-muted);
+  border-radius: 8px 8px 0 0; transition: color .15s, background-color .15s;
+}
+.mw-monitor-tab:hover { color: var(--mw-ink); background: var(--mw-card-2, #f8fafc); }
+.mw-monitor-tab.is-active { color: var(--mw-ink); }
+.mw-monitor-tab.is-active::after {
+  content: ""; position: absolute; left: 10px; right: 10px; bottom: -1px; height: 2px; border-radius: 2px;
+  background: var(--mw-accent, #c2703d);
+}
+
+.mw-monitor-mobile .mp-toolbar {
+  display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 10px;
+}
+.mw-monitor-mobile .mp-segment {
+  display: inline-flex; flex-wrap: wrap; gap: 2px; padding: 3px; border-radius: 10px;
+  background: var(--mw-card-2, #f1f5f9); border: 1px solid var(--mw-border);
+}
+.mw-monitor-mobile .mp-segment button {
+  display: inline-flex; align-items: center; gap: 6px; padding: 7px 12px; border-radius: 8px;
+  font-size: 13px; font-weight: 600; color: var(--mw-muted); transition: all .15s;
+}
+.mw-monitor-mobile .mp-segment button:hover { color: var(--mw-ink); }
+.mw-monitor-mobile .mp-segment button.is-active {
+  background: var(--mw-card); color: var(--mw-ink); box-shadow: 0 1px 2px rgba(15,23,42,.08), 0 0 0 1px rgba(15,23,42,.04);
+}
+.mw-monitor-mobile .mp-toolbar-filters { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+.mw-monitor-mobile .mp-toolbar-filters select {
+  height: 36px; min-width: 160px; border-radius: 9px; border: 1px solid var(--mw-border);
+  background: var(--mw-card); padding: 0 10px; font-size: 13px; font-weight: 500; color: var(--mw-ink); outline: none;
+}
+.mw-monitor-mobile .mp-toolbar-filters select:focus { border-color: var(--mw-accent, #c2703d); }
+.mw-monitor-mobile .mp-clear { padding: 6px 10px; border-radius: 8px; font-size: 13px; font-weight: 600; color: var(--mw-accent, #c2703d); }
+.mw-monitor-mobile .mp-clear:hover { background: var(--mw-card-2, #f1f5f9); }
+.mw-monitor-mobile .mp-live {
+  display: inline-flex; align-items: center; gap: 6px; height: 28px; padding: 0 10px; border-radius: 999px;
+  font-size: 12px; font-weight: 600; color: #047857; background: #ecfdf5; border: 1px solid #a7f3d0;
+}
+.mw-monitor-mobile .mp-live-dot { width: 7px; height: 7px; border-radius: 999px; background: #10b981; box-shadow: 0 0 0 3px rgba(16,185,129,.2); animation: mp-pulse 2s infinite; }
+@keyframes mp-pulse { 50% { box-shadow: 0 0 0 5px rgba(16,185,129,.05); } }
+
+/* Legibilidade: textos muito pequenos */
+.mw-monitor-mobile .text-\[9px\] { font-size: 11px; }
+.mw-monitor-mobile .text-\[10px\] { font-size: 11.5px; }
+.mw-monitor-mobile .text-\[11px\] { font-size: 12px; }
+
+@media (max-width: 640px) {
+  .mw-monitor-mobile .mp-segment { width: 100%; }
+  .mw-monitor-mobile .mp-segment button { flex: 1 1 45%; justify-content: center; }
+  .mw-monitor-mobile .mp-toolbar-filters select { flex: 1 1 140px; min-width: 0; }
+}
+
+html.mw-dark .mw-monitor-mobile .mp-live { background: rgba(16,185,129,.12); border-color: rgba(16,185,129,.35); color: #6ee7b7; }
+html.mw-dark .mw-monitor-mobile .mp-segment button.is-active { box-shadow: 0 0 0 1px var(--mw-border); }
+html.mw-dark .mw-monitor-mobile .bg-slate-200 { background-color: var(--mw-border) !important; }
+html.mw-dark .mw-monitor-mobile .text-emerald-800 { color: #6ee7b7 !important; }
+html.mw-dark .mw-monitor-mobile .text-amber-800 { color: #fcd34d !important; }
+html.mw-dark .mw-monitor-mobile .text-rose-800 { color: #fda4af !important; }

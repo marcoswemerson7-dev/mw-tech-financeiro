@@ -1,8 +1,6 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
-import { Link } from "react-router-dom";
 import {
   AlertTriangle,
-  ArrowLeft,
   Bug,
   CheckCircle2,
   CloudCog,
@@ -11,11 +9,11 @@ import {
   RefreshCw,
   ServerCog,
   ShieldCheck,
-  Wrench,
   XCircle,
 } from "lucide-react";
 import { ActionButton, PageHeader } from "../components/UI";
 import { getTechnicalMonitoring, type TechnicalMonitoring, type TechnicalSystem } from "../services/technicalMonitoring";
+import { MonitoringTabs } from "../components/MonitoringTabs";
 
 function formatDateTime(value: string | number | null | undefined) {
   if (!value) return "—";
@@ -133,7 +131,18 @@ export default function TechnicalMonitoring() {
     if (manual) setRefreshing(true);
     setError("");
     try {
-      setData(await getTechnicalMonitoring());
+      const result = await getTechnicalMonitoring();
+      const systems = (Array.isArray(result?.systems) ? result.systems : []).map((system) => ({
+        ...system,
+        sentry: { ...system.sentry, issues: Array.isArray(system.sentry?.issues) ? system.sentry.issues : [] },
+        vercel: { ...system.vercel, deployments: Array.isArray(system.vercel?.deployments) ? system.vercel.deployments : [] },
+      }));
+      setData({
+        ...result,
+        systems,
+        summary: { unresolved: Number(result?.summary?.unresolved) || 0, failedDeploys: Number(result?.summary?.failedDeploys) || 0 },
+        integrations: { sentryConfigured: Boolean(result?.integrations?.sentryConfigured), vercelConfigured: Boolean(result?.integrations?.vercelConfigured) },
+      });
     } catch (e) {
       setError(e instanceof Error ? e.message : "Não foi possível carregar a observabilidade técnica.");
     } finally {
@@ -163,14 +172,14 @@ export default function TechnicalMonitoring() {
 
   return (
     <div className="mx-auto w-full max-w-[1800px] space-y-5">
+      <MonitoringTabs />
       <PageHeader
         title="Observabilidade técnica"
         subtitle="Painel técnico do MW TECH Control, Gestão Licita RG e Gestão Licita BG: Sentry, Vercel, falhas e deploys."
         actions={
-          <div className="flex flex-wrap gap-2">
-            <Link to="/monitoramento" className="inline-flex items-center gap-2 rounded-xl border border-slate-200 bg-white px-4 py-2.5 text-sm font-semibold text-slate-700 shadow-sm hover:bg-slate-50">
-              <ArrowLeft size={17} /> Voltar
-            </Link>
+          <div className="flex flex-wrap items-center gap-2">
+            <span className={`mw-status-pill inline-flex items-center gap-1.5 rounded-full px-3 py-1.5 text-xs font-semibold ring-1 ring-inset ${data?.integrations.sentryConfigured ? "mw-status-ok bg-emerald-50 text-emerald-700 ring-emerald-200" : "mw-status-warning bg-amber-50 text-amber-700 ring-amber-200"}`}>Sentry · {data?.integrations.sentryConfigured ? "conectado" : "pendente"}</span>
+            <span className={`mw-status-pill inline-flex items-center gap-1.5 rounded-full px-3 py-1.5 text-xs font-semibold ring-1 ring-inset ${data?.integrations.vercelConfigured ? "mw-status-ok bg-emerald-50 text-emerald-700 ring-emerald-200" : "mw-status-warning bg-amber-50 text-amber-700 ring-amber-200"}`}>Vercel · {data?.integrations.vercelConfigured ? "conectada" : "limitada"}</span>
             <ActionButton onClick={() => void load(true)} disabled={refreshing}>
               <RefreshCw size={17} className={refreshing ? "animate-spin" : ""} />
               {refreshing ? "Atualizando..." : "Atualizar"}
@@ -179,30 +188,6 @@ export default function TechnicalMonitoring() {
         }
       />
 
-      <section className="relative overflow-hidden rounded-3xl bg-gradient-to-r from-[#06192d] via-[#0a3155] to-[#0b3d69] p-5 text-white shadow-sm sm:p-6">
-        <div className="absolute -right-16 -top-20 size-64 rounded-full bg-white/[.07] blur-3xl" />
-        <div className="relative grid gap-5 lg:grid-cols-[1.2fr_.8fr] lg:items-center">
-          <div>
-            <span className="inline-flex items-center gap-2 rounded-full border border-white/15 bg-white/[.08] px-3 py-1.5 text-[10px] font-semibold uppercase tracking-[.12em] text-blue-100">
-              <Wrench size={13} /> Central técnica
-            </span>
-            <h2 className="mt-3 text-2xl font-semibold tracking-tight sm:text-3xl">Controle técnico em uma tela separada</h2>
-            <p className="mt-2 max-w-3xl text-sm leading-6 text-blue-100">
-              Aqui ficam somente informações de infraestrutura e erros. O monitoramento operacional continua limpo e focado em disponibilidade, usuários e uso dos sistemas.
-            </p>
-          </div>
-          <div className="grid grid-cols-2 gap-3">
-            <div className="rounded-2xl border border-white/10 bg-white/[.07] p-4">
-              <span className="text-[10px] font-semibold uppercase tracking-wide text-blue-100">Sentry</span>
-              <b className="mt-1 block text-lg font-semibold">{data?.integrations.sentryConfigured ? "Conectado" : "Pendente"}</b>
-            </div>
-            <div className="rounded-2xl border border-white/10 bg-white/[.07] p-4">
-              <span className="text-[10px] font-semibold uppercase tracking-wide text-blue-100">Vercel</span>
-              <b className="mt-1 block text-lg font-semibold">{data?.integrations.vercelConfigured ? "Conectada" : "Limitada"}</b>
-            </div>
-          </div>
-        </div>
-      </section>
 
       {error && <div className="rounded-2xl border border-rose-200 bg-rose-50 p-4 text-sm font-bold text-rose-700">{error}</div>}
 

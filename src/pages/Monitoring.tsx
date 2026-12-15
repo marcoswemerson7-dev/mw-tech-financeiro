@@ -48,6 +48,9 @@ import {
   type SystemHealthSnapshot,
 } from "../services/systemMonitoring";
 import { getCachedDriveStorageUsage, getDriveStorageUsage, type DriveStorageUsage } from "../services/googleDrive";
+import { MonitoringTabs } from "../components/MonitoringTabs";
+
+const fixed = (value: unknown, digits: number) => (Number.isFinite(Number(value)) ? Number(value) : 0).toFixed(digits);
 
 const refreshEveryMs = 60000;
 const historyKey = "mw-control:monitoring-history:v5";
@@ -617,6 +620,7 @@ export default function Monitoring() {
   const formatMs = (value: number | null) => value === null ? "—" : `${value} ms`;
   return (
     <div className="mw-monitor-mobile mx-auto w-full min-w-0 max-w-[1480px] space-y-5">
+      <MonitoringTabs />
       <PageHeader
         title="Monitoramento dos sistemas"
         subtitle="Visão consolidada dos sistemas dos órgãos atendidos pela MW TECH."
@@ -624,9 +628,6 @@ export default function Monitoring() {
           <div className="flex flex-wrap items-center gap-2">
             <Link to="/sistemas" className="inline-flex items-center gap-2 rounded-xl border border-slate-200 bg-white px-4 py-2.5 text-sm font-semibold text-[#082743] shadow-sm transition hover:border-blue-200 hover:bg-blue-50">
               <FileStack size={17} /> Sistemas e órgãos
-            </Link>
-            <Link to="/monitoramento/tecnico" className="inline-flex items-center gap-2 rounded-xl border border-slate-200 bg-white px-4 py-2.5 text-sm font-semibold text-[#082743] shadow-sm transition hover:border-blue-200 hover:bg-blue-50">
-              <Wrench size={17} /> Observabilidade técnica
             </Link>
             <ActionButton onClick={() => void load(true)} disabled={refreshing}>
               <RefreshCw size={17} className={refreshing ? "animate-spin" : ""} />
@@ -636,34 +637,33 @@ export default function Monitoring() {
         }
       />
 
-      <section className="mp-mobile-filters flex flex-wrap items-center gap-4 rounded-2xl border border-slate-200 bg-white px-5 py-4 shadow-sm">
-        <div className="mr-2 flex items-center gap-2 text-sm font-semibold text-[#07182d]"><span className="grid size-8 place-items-center rounded-lg bg-blue-50 text-blue-700"><Filter size={16} /></span> Filtros do monitoramento</div>
-        <select value={orgFilter} onChange={(event) => setOrgFilter(event.target.value)} className="min-w-[175px] rounded-xl border border-slate-200 bg-slate-50 px-3 py-2.5 text-xs font-semibold text-slate-700 outline-none transition focus:border-blue-400 focus:bg-white focus:ring-2 focus:ring-blue-100">
-          <option value="todos">Todos os órgãos</option>
-          {items.map((item) => <option key={item.key} value={item.key}>{systemFilterLabel(item)}</option>)}
-        </select>
-        <select value={statusFilter} onChange={(event) => setStatusFilter(event.target.value as "todos" | HealthState)} className="rounded-xl border border-slate-200 bg-slate-50 px-3 py-2 text-xs font-semibold text-slate-700 outline-none focus:border-blue-400">
-          <option value="todos">Todos os status</option><option value="online">Operacionais</option><option value="attention">Em atenção</option><option value="offline">Indisponíveis</option>
-        </select>
-        {(orgFilter !== "todos" || statusFilter !== "todos") && <button type="button" onClick={() => { setOrgFilter("todos"); setStatusFilter("todos"); }} className="rounded-xl px-3 py-2 text-xs font-semibold text-blue-700 hover:bg-blue-50">Limpar filtros</button>}
-        <span className="ml-auto flex items-center gap-2 text-[10px] font-semibold text-slate-500"><span className="size-2 rounded-full bg-emerald-500" /> Atualização automática a cada 60 segundos</span>
+      <section className="mp-toolbar">
+        <div className="mp-segment" role="tablist" aria-label="Seções do monitoramento">
+          {([
+            {key:"overview",label:"Visão geral",icon:Activity},
+            {key:"latency",label:"Latência",icon:Gauge},
+            {key:"storage",label:"Armazenamento",icon:HardDrive},
+            {key:"systems",label:"Sistemas e alertas",icon:Server},
+          ] as const).map(({key,label,icon:Icon}) => (
+            <button key={key} type="button" role="tab" aria-selected={activeTab === key} onClick={() => setActiveTab(key)} className={activeTab === key ? "is-active" : ""}>
+              <Icon size={15} className="shrink-0" /><span>{label}</span>
+            </button>
+          ))}
+        </div>
+        <div className="mp-toolbar-filters">
+          <Filter size={15} className="text-slate-400" aria-hidden />
+          <select aria-label="Órgão" value={orgFilter} onChange={(event) => setOrgFilter(event.target.value)}>
+            <option value="todos">Todos os órgãos</option>
+            {items.map((item) => <option key={item.key} value={item.key}>{systemFilterLabel(item)}</option>)}
+          </select>
+          <select aria-label="Status" value={statusFilter} onChange={(event) => setStatusFilter(event.target.value as "todos" | HealthState)}>
+            <option value="todos">Todos os status</option><option value="online">Operacionais</option><option value="attention">Em atenção</option><option value="offline">Indisponíveis</option>
+          </select>
+          {(orgFilter !== "todos" || statusFilter !== "todos") && <button type="button" onClick={() => { setOrgFilter("todos"); setStatusFilter("todos"); }} className="mp-clear">Limpar</button>}
+          <span className="mp-live" title="Atualização automática a cada 60 segundos"><span className="mp-live-dot" /> Ao vivo</span>
+        </div>
       </section>
 
-
-      <nav className="mp-mobile-nav grid gap-2 rounded-2xl border border-slate-200 bg-white p-2 shadow-sm sm:grid-cols-2 xl:grid-cols-4" aria-label="Seções do monitoramento">
-        {([
-          {key:"overview",label:"Visão geral",hint:"Indicadores principais",icon:Activity},
-          {key:"latency",label:"Latência",hint:"Resposta HTTP e histórico",icon:Gauge},
-          {key:"storage",label:"Armazenamento",hint:"Drive e Supabase",icon:HardDrive},
-          {key:"systems",label:"Sistemas e alertas",hint:"Órgãos e detalhes",icon:Server},
-        ] as const).map(({key,label,hint,icon:Icon}) => (
-          <button key={key} type="button" aria-current={activeTab === key ? "page" : undefined} onClick={() => setActiveTab(key)}
-            className={`flex items-center gap-3 rounded-xl border px-3 py-3 text-left transition ${activeTab === key ? "border-blue-200 bg-blue-600 text-white shadow-sm" : "border-transparent bg-slate-50 text-slate-700 hover:border-blue-200 hover:bg-blue-50"}`}>
-            <Icon size={20} className="shrink-0" />
-            <span className="min-w-0"><b className="block text-xs font-semibold">{label}</b><span className={`block text-[10px] ${activeTab === key ? "text-blue-100" : "text-slate-500"}`}>{hint}</span></span>
-          </button>
-        ))}
-      </nav>
       {activeTab === "overview" && (
         <div className="space-y-4">
           <section className="overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-sm" aria-label="Panorama operacional">
@@ -729,7 +729,7 @@ export default function Monitoring() {
                 <div><span className="flex items-center gap-2 text-xs font-semibold text-slate-500"><Gauge size={16} className="text-blue-600"/> Latência consolidada</span><b className="mt-2 block text-2xl font-bold text-slate-900">{formatMs(summary.average)}</b><p className="mt-1 text-[11px] text-slate-500">Ver histórico, picos e tempo de resposta</p></div><ArrowRight size={17} className="text-slate-400"/>
               </button>
               <button type="button" onClick={() => setActiveTab("storage")} className="flex w-full items-center justify-between rounded-2xl border border-slate-200 bg-white p-5 text-left shadow-sm transition hover:border-blue-300 hover:shadow-md">
-                <div><span className="flex items-center gap-2 text-xs font-semibold text-slate-500"><HardDrive size={16} className="text-violet-600"/> Armazenamento Google Drive</span><b className="mt-2 block text-2xl font-bold text-slate-900">{driveData ? `${driveData.usedGb.toFixed(2)} GB` : "—"}</b><p className="mt-1 text-[11px] text-slate-500">{driveError ? "Integração indisponível; exibindo dados em cache quando disponíveis" : "Ver uso e distribuição dos arquivos"}</p></div><ArrowRight size={17} className="text-slate-400"/>
+                <div><span className="flex items-center gap-2 text-xs font-semibold text-slate-500"><HardDrive size={16} className="text-violet-600"/> Armazenamento Google Drive</span><b className="mt-2 block text-2xl font-bold text-slate-900">{driveData ? `${fixed(driveData.usedGb, 2)} GB` : "—"}</b><p className="mt-1 text-[11px] text-slate-500">{driveError ? "Integração indisponível; exibindo dados em cache quando disponíveis" : "Ver uso e distribuição dos arquivos"}</p></div><ArrowRight size={17} className="text-slate-400"/>
               </button>
               <button type="button" onClick={() => setActiveTab("systems")} className="flex w-full items-center justify-between rounded-2xl border border-slate-200 bg-white p-5 text-left shadow-sm transition hover:border-blue-300 hover:shadow-md">
                 <div><span className="flex items-center gap-2 text-xs font-semibold text-slate-500"><AlertTriangle size={16} className="text-amber-600"/> Alertas e verificações</span><b className="mt-2 block text-2xl font-bold text-slate-900">{summary.attention + summary.offline} <span className="text-xs font-medium text-slate-500">sistemas exigem atenção</span></b><p className="mt-1 text-[11px] text-slate-500">Abrir diagnóstico detalhado</p></div><ArrowRight size={17} className="text-slate-400"/>
@@ -931,18 +931,18 @@ export default function Monitoring() {
         {driveData ? (
           <div className="grid gap-3 xl:grid-cols-[1.1fr_.7fr_.7fr_1.6fr]">
             <div className="rounded-2xl border border-slate-200 bg-white p-4">
-              <div className="flex items-center justify-between"><span className="text-[10px] font-semibold uppercase text-slate-400">Uso real da conta Drive</span><b className="text-sm text-blue-700">{driveData.percent.toFixed(1)}%</b></div>
-              <div className="mt-3 h-2.5 overflow-hidden rounded-full bg-slate-100"><div className="h-full rounded-full bg-blue-600" style={{ width: `${Math.min(100, driveData.percent)}%` }} /></div>
-              <div className="mt-3 flex items-end justify-between"><div><b className="text-xl font-semibold text-[#07182d]">{driveData.usedGb.toFixed(2)} GB</b><p className="text-[9px] text-slate-500">de {driveData.totalGb.toFixed(0)} GB</p></div><span className="text-[9px] text-slate-400">Atualizado {new Date(driveData.updatedAt).toLocaleTimeString("pt-BR",{hour:"2-digit",minute:"2-digit"})}</span></div>
+              <div className="flex items-center justify-between"><span className="text-[10px] font-semibold uppercase text-slate-400">Uso real da conta Drive</span><b className="text-sm text-blue-700">{fixed(driveData.percent, 1)}%</b></div>
+              <div className="mt-3 h-2.5 overflow-hidden rounded-full bg-slate-100"><div className="h-full rounded-full bg-blue-600" style={{ width: `${Math.min(100, Number(driveData.percent) || 0)}%` }} /></div>
+              <div className="mt-3 flex items-end justify-between"><div><b className="text-xl font-semibold text-[#07182d]">{fixed(driveData.usedGb, 2)} GB</b><p className="text-[9px] text-slate-500">de {fixed(driveData.totalGb, 0)} GB</p></div><span className="text-[9px] text-slate-400">Atualizado {new Date(driveData.updatedAt).toLocaleTimeString("pt-BR",{hour:"2-digit",minute:"2-digit"})}</span></div>
             </div>
-            <div className="rounded-2xl border border-slate-200 bg-white p-4"><span className="grid size-9 place-items-center rounded-xl bg-emerald-50 text-emerald-700"><HardDrive size={17}/></span><p className="mt-3 text-[9px] font-semibold uppercase text-slate-400">Disponível</p><b className="mt-1 block text-lg font-semibold text-[#07182d]">{driveData.availableGb.toFixed(2)} GB</b></div>
-            <div className="rounded-2xl border border-slate-200 bg-white p-4"><span className="grid size-9 place-items-center rounded-xl bg-violet-50 text-violet-700"><Database size={17}/></span><p className="mt-3 text-[9px] font-semibold uppercase text-slate-400">Plano</p><b className="mt-1 block text-lg font-semibold text-[#07182d]">{driveData.totalGb.toFixed(0)} GB</b><p className="text-[9px] text-slate-500">{driveData.folders.length} pasta(s) raiz</p></div>
+            <div className="rounded-2xl border border-slate-200 bg-white p-4"><span className="grid size-9 place-items-center rounded-xl bg-emerald-50 text-emerald-700"><HardDrive size={17}/></span><p className="mt-3 text-[9px] font-semibold uppercase text-slate-400">Disponível</p><b className="mt-1 block text-lg font-semibold text-[#07182d]">{fixed(driveData.availableGb, 2)} GB</b></div>
+            <div className="rounded-2xl border border-slate-200 bg-white p-4"><span className="grid size-9 place-items-center rounded-xl bg-violet-50 text-violet-700"><Database size={17}/></span><p className="mt-3 text-[9px] font-semibold uppercase text-slate-400">Plano</p><b className="mt-1 block text-lg font-semibold text-[#07182d]">{fixed(driveData.totalGb, 0)} GB</b><p className="text-[9px] text-slate-500">{driveData.folders?.length ?? 0} pasta(s) raiz</p></div>
             <div className="rounded-2xl border border-slate-200 bg-white p-4">
-              <div className="mb-2 flex items-center justify-between"><b className="text-[11px] text-[#07182d]">Uso físico por órgão no Drive</b><span className="text-[9px] font-semibold text-slate-400">{driveData.folders.length} pasta(s) raiz</span></div>
+              <div className="mb-2 flex items-center justify-between"><b className="text-[11px] text-[#07182d]">Uso físico por órgão no Drive</b><span className="text-[9px] font-semibold text-slate-400">{driveData.folders?.length ?? 0} pasta(s) raiz</span></div>
               <div className="space-y-3">
-                {driveData.folders.slice(0,4).map((folder) => (
+                {(driveData.folders ?? []).slice(0,4).map((folder) => (
                   <div key={folder.id}>
-                    <div className="mb-1 flex items-center justify-between gap-3"><span className="flex min-w-0 items-center gap-2 text-[10px] font-semibold text-slate-600"><FolderOpen size={13} className="shrink-0 text-amber-500"/><span className="truncate">{folder.name}</span></span><b className="shrink-0 text-[10px] text-[#07182d]">{folder.usedGb.toFixed(2)} GB</b></div>
+                    <div className="mb-1 flex items-center justify-between gap-3"><span className="flex min-w-0 items-center gap-2 text-[10px] font-semibold text-slate-600"><FolderOpen size={13} className="shrink-0 text-amber-500"/><span className="truncate">{folder.name}</span></span><b className="shrink-0 text-[10px] text-[#07182d]">{fixed(folder.usedGb, 2)} GB</b></div>
                     <div className="mb-1.5 flex items-center justify-between gap-3 text-[8px] text-slate-400">
                       <span>{folder.files.toLocaleString("pt-BR")} arquivo(s)</span>
                       <span>{folder.folders.toLocaleString("pt-BR")} subpasta(s)</span>
@@ -1016,7 +1016,7 @@ export default function Monitoring() {
               <span className="text-[9px] font-semibold uppercase tracking-wider text-amber-600">Drive</span>
             </div>
             <p className="mt-4 text-[10px] font-semibold uppercase tracking-wider text-slate-400">Google Drive · uso físico</p>
-            <b className="mt-1 block text-xl font-semibold text-[#07182d]">{driveData ? `${driveData.usedGb.toFixed(2)} GB` : "—"}</b>
+            <b className="mt-1 block text-xl font-semibold text-[#07182d]">{driveData ? `${fixed(driveData.usedGb, 2)} GB` : "—"}</b>
             <p className="mt-1 text-[10px] text-slate-500">Uso real da conta Google Drive monitorada</p>
           </div>
         </div>

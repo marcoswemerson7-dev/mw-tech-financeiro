@@ -1,3 +1,4 @@
+import { MonitoringTabs } from "../components/MonitoringTabs";
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { useNavigate, useSearchParams } from "react-router-dom";
 import {
@@ -209,6 +210,7 @@ export default function SystemUsers() {
 
   return (
     <div className="space-y-5">
+      <MonitoringTabs />
       <PageHeader
         title="Usuários dos sistemas"
         subtitle="Contas, acessos, atividade e incidentes dos sistemas de Ribeiro Gonçalves e Baixa Grande do Ribeiro."

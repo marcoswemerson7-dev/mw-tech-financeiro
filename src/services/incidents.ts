@@ -189,9 +189,9 @@ export async function getMonitoringIncidents() {
   if (healthResult.status === "fulfilled") incidents.push(...healthIncidents(healthResult.value));
 
   if (technicalResult.status === "fulfilled") {
-    for (const system of technicalResult.value.systems) {
+    for (const system of Array.isArray(technicalResult.value?.systems) ? technicalResult.value.systems : []) {
       const systemKey = system.key as IncidentSystem;
-      for (const issue of system.sentry.issues || []) {
+      for (const issue of system.sentry?.issues || []) {
         incidents.push({
           id: `sentry:${system.key}:${issue.id}`,
           system: systemKey,
@@ -206,7 +206,7 @@ export async function getMonitoringIncidents() {
         });
       }
 
-      for (const deployment of system.vercel.deployments || []) {
+      for (const deployment of system.vercel?.deployments || []) {
         if (!["ERROR","CANCELED"].includes(String(deployment.state).toUpperCase())) continue;
         incidents.push({
           id: `vercel:${system.key}:${deployment.id}`,

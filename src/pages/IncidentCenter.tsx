@@ -10,6 +10,7 @@ import {
   type MonitoringIncident,
 } from "../services/incidents";
 import { getMonthlyAvailability, type MonthlyAvailabilityRow } from "../services/centralMonitoring";
+import { MonitoringTabs } from "../components/MonitoringTabs";
 
 function fmt(value: string) {
   const date = new Date(value);
@@ -91,6 +92,7 @@ export default function IncidentCenter() {
   }, []);
 
   return <div className="mx-auto w-full max-w-[1700px] space-y-5">
+    <MonitoringTabs />
     <PageHeader title="Central de Incidentes" subtitle="Alertas operacionais e técnicos dos sistemas MW TECH, Gestão Licita RG e Gestão Licita BG."
       actions={<div className="flex flex-wrap gap-2">
         <ActionButton tone="outline" onClick={enableNotifications}><BellRing size={16}/>{permission==="granted"?"Notificações ativas":"Ativar notificações"}</ActionButton>
