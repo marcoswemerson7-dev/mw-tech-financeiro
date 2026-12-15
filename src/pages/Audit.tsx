@@ -259,9 +259,9 @@ export default function Audit() {
     <MonitoringTabs />
     <div className="flex flex-col gap-4 xl:flex-row xl:items-end xl:justify-between">
       <div>
-        <div className="mb-2 flex items-center gap-2 text-xs font-semibold uppercase tracking-[.16em] text-[#b57b19]"><ShieldCheck size={16}/> Auditoria do sistema</div>
-        <h1 className="text-3xl font-semibold tracking-tight text-[#07182d]">{systemName}</h1>
-        <p className="mt-1 text-sm text-slate-500">Histórico individual deste órgão. Os dados de outros clientes não são misturados nesta visão.</p>
+        <div className="mb-1.5 flex items-center gap-2 text-[11px] font-semibold uppercase tracking-[.16em] text-mw-accent-strong"><ShieldCheck size={14}/> Auditoria do sistema</div>
+        <h1 className="text-[28px] font-semibold leading-tight tracking-[-0.02em] text-slate-900 sm:text-[32px]">{systemName}</h1>
+        <p className="mt-1.5 text-[14px] text-slate-500 sm:text-[15px]">Histórico individual deste órgão. Os dados de outros clientes não são misturados nesta visão.</p>
       </div>
       <div className="flex flex-wrap gap-2">
         <button onClick={() => void load()} className="flex items-center gap-2 rounded-xl border border-slate-200 bg-white px-4 py-2.5 text-sm font-semibold text-slate-700 shadow-sm hover:bg-slate-50"><RefreshCw size={16} className={loading ? "animate-spin" : ""}/>Atualizar</button>

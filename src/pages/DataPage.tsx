@@ -3,15 +3,23 @@ import { CheckCircle2, Pencil, Plus, Search, Trash2, X } from "lucide-react";
 import { getAccounts, getMovements, registerMovement, type Account, type Movement } from "../lib/finance";
 import { getExpenses, payExpense } from "../services/expenses";
 import { deactivateCounterparty, getCounterparties, saveCounterparty, type Counterparty } from "../services/counterparties";
-import { Badge, Empty, FinancialAmount, Toast, formatDate, money } from "../components/UI";
+import { DataTable, type Column } from "../components/DataTable";
+import { ActionButton, Badge, Empty, FinancialAmount, PageHeader, Toast, formatDate, money } from "../components/UI";
 
 type K = "clientes" | "receitas" | "contas-receber" | "retiradas";
 
 const titles: Record<K, string> = {
-  clientes: "Partes financeiras",
+  clientes: "Clientes e fornecedores",
   receitas: "Receitas",
-  "contas-receber": "Despesas pendentes",
+  "contas-receber": "Contas pendentes",
   retiradas: "Retiradas",
+};
+
+const subtitles: Record<K, string> = {
+  clientes: "Cadastro único de clientes, fornecedores e parceiros usados nos lançamentos.",
+  receitas: "Entradas registradas no financeiro da empresa.",
+  "contas-receber": "Contas em aberto com vencimento, valor e baixa rápida.",
+  retiradas: "Retiradas e pró-labore registrados no período.",
 };
 
 export default function DataPage({ kind }: { kind: K }) {
@@ -141,33 +149,27 @@ export default function DataPage({ kind }: { kind: K }) {
   return (
     <div className="space-y-5">
       <Toast message={toast} />
-      <div className="flex flex-wrap justify-between gap-3">
-        <div>
-          <h2 className="text-2xl font-bold">{titles[kind]}</h2>
-          <p className="text-sm text-slate-500">Dados conectados ao Appwrite financeiro.</p>
-        </div>
-        {kind === "clientes" ? (
-          <button onClick={() => setEditParty({ tipo: "cliente" })} className="flex items-center gap-2 rounded-xl bg-blue-600 px-4 py-2 text-white">
-            <Plus size={18} /> Novo cadastro
-          </button>
+      <PageHeader
+        title={titles[kind]}
+        subtitle={subtitles[kind]}
+        actions={kind === "clientes" ? (
+          <ActionButton onClick={() => setEditParty({ tipo: "cliente" })}><Plus size={18} /> Novo cadastro</ActionButton>
         ) : kind !== "contas-receber" ? (
-          <button onClick={() => setMovementOpen(true)} className="flex items-center gap-2 rounded-xl bg-blue-600 px-4 py-2 text-white">
-            <Plus size={18} /> Novo registro
-          </button>
-        ) : null}
-      </div>
+          <ActionButton onClick={() => setMovementOpen(true)}><Plus size={18} /> Novo registro</ActionButton>
+        ) : undefined}
+      />
 
-      <div className="relative rounded-2xl border bg-white p-4 shadow-sm">
-        <Search className="absolute left-7 top-7 text-slate-400" size={18} />
-        <input value={search} onChange={(e) => setSearch(e.target.value)} placeholder="Buscar..." className="w-full rounded-xl border py-2.5 pl-10 pr-3 text-sm" />
+      <div className="relative rounded-2xl border border-slate-200 bg-white p-4 shadow-sm">
+        <Search className="absolute left-7 top-1/2 -translate-y-1/2 text-slate-400" size={18} />
+        <input value={search} onChange={(e) => setSearch(e.target.value)} placeholder={kind === "clientes" ? "Buscar por nome, documento ou e-mail..." : "Buscar..."} className="h-11 w-full rounded-xl border border-slate-200 pl-10 pr-3 text-sm outline-none focus:border-slate-400" />
       </div>
 
       {kind === "clientes" ? (
-        <PartyTable rows={visibleParties} edit={setEditParty} remove={removeParty} />
+        <PartyTable rows={visibleParties} edit={setEditParty} remove={removeParty} onCreate={() => setEditParty({ tipo: "cliente" })} />
       ) : kind === "contas-receber" ? (
         <ExpenseTable rows={visibleExpenses} pay={markExpensePaid} />
       ) : (
-        <MovementTable rows={visibleMovements} />
+        <MovementTable rows={visibleMovements} onCreate={() => setMovementOpen(true)} />
       )}
 
       {editParty && (
@@ -218,28 +220,43 @@ export default function DataPage({ kind }: { kind: K }) {
   );
 }
 
-function PartyTable({ rows, edit, remove }: { rows: Counterparty[]; edit: (x: Counterparty) => void; remove: (id: string) => void }) {
-  return (
-    <div className="overflow-hidden rounded-2xl border bg-white">
-      {rows.length ? <table className="w-full text-left text-sm"><thead className="bg-slate-50"><tr>{["Nome", "Tipo", "Documento", "Status", "Ações"].map((x) => <th key={x} className="px-5 py-3">{x}</th>)}</tr></thead><tbody>{rows.map((x) => <tr key={x.id} className="border-t"><td className="px-5 py-4 font-medium">{x.nome}</td><td>{x.tipo.replace("_", " ")}</td><td>{x.documento || "--"}</td><td><Badge status={x.ativo ? "ativo" : "inativo"} /></td><td className="px-5"><button onClick={() => edit(x)} className="p-2 text-blue-600"><Pencil size={18} /></button><button onClick={() => remove(x.id)} className="p-2 text-red-600"><Trash2 size={18} /></button></td></tr>)}</tbody></table> : <Empty />}
-    </div>
-  );
+const tableBox = "overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-sm";
+const ymd = (v?: string) => String(v || "").slice(0, 10);
+
+function PartyTable({ rows, edit, remove, onCreate }: { rows: Counterparty[]; edit: (x: Counterparty) => void; remove: (id: string) => void; onCreate: () => void }) {
+  const columns: Column<Counterparty>[] = [
+    { key: "nome", label: "Nome", sortValue: (x) => x.nome, render: (x) => <span className="font-semibold text-slate-900">{x.nome}</span> },
+    { key: "tipo", label: "Tipo", sortValue: (x) => x.tipo, render: (x) => <span className="capitalize">{x.tipo.replace("_", " ")}</span> },
+    { key: "documento", label: "Documento", sortValue: (x) => x.documento || "", render: (x) => <span className="tabular-nums">{x.documento || "—"}</span> },
+    { key: "status", label: "Status", sortValue: (x) => (x.ativo ? "ativo" : "inativo"), render: (x) => <Badge status={x.ativo ? "ativo" : "inativo"} /> },
+    { key: "acoes", label: "Ações", align: "right", render: (x) => <div className="flex justify-end gap-1"><button title="Editar" onClick={() => edit(x)} className="grid size-8 place-items-center rounded-lg text-slate-500 hover:bg-slate-100 hover:text-slate-900"><Pencil size={16} /></button><button title="Desativar" onClick={() => remove(x.id)} className="grid size-8 place-items-center rounded-lg text-rose-500 hover:bg-rose-50"><Trash2 size={16} /></button></div> },
+  ];
+  return <div className={tableBox}><DataTable columns={columns} rows={rows} rowKey={(x) => x.id} exportName="clientes" initialSort={{ key: "nome", dir: "asc" }}
+    empty={<Empty title="Nenhum cliente cadastrado" text="Cadastre clientes e fornecedores para vinculá-los aos lançamentos." action={<ActionButton onClick={onCreate}><Plus size={17} /> Novo cadastro</ActionButton>} />} /></div>;
 }
 
-function MovementTable({ rows }: { rows: Movement[] }) {
-  return (
-    <div className="overflow-hidden rounded-2xl border bg-white">
-      {rows.length ? <table className="w-full text-left text-sm"><thead className="bg-slate-50"><tr>{["Data", "Descrição", "Tipo", "Valor", "Status"].map((x) => <th key={x} className="px-5 py-3">{x}</th>)}</tr></thead><tbody>{rows.map((x) => <tr key={x.id} className="border-t"><td className="px-5 py-4">{formatDate(x.data)}</td><td className="font-medium">{x.descricao}</td><td>{x.tipo}</td><td className="font-semibold"><FinancialAmount value={x.valor} kind={x.tipo} /></td><td><Badge status="pago" /></td></tr>)}</tbody></table> : <Empty />}
-    </div>
-  );
+function MovementTable({ rows, onCreate }: { rows: Movement[]; onCreate: () => void }) {
+  const columns: Column<Movement>[] = [
+    { key: "data", label: "Data", sortValue: (x) => ymd(x.data), exportValue: (x) => formatDate(x.data), render: (x) => <span className="tabular-nums text-slate-500">{formatDate(x.data)}</span> },
+    { key: "descricao", label: "Descrição", sortValue: (x) => x.descricao || "", render: (x) => <span className="font-semibold text-slate-900">{x.descricao}</span> },
+    { key: "tipo", label: "Tipo", sortValue: (x) => x.tipo, render: (x) => <span className="capitalize">{x.tipo}</span> },
+    { key: "valor", label: "Valor", align: "right", sortValue: (x) => Number(x.valor) || 0, render: (x) => <span className="font-semibold tabular-nums"><FinancialAmount value={x.valor} kind={x.tipo} /></span> },
+    { key: "status", label: "Status", render: () => <Badge status="pago" /> },
+  ];
+  return <div className={tableBox}><DataTable columns={columns} rows={rows} rowKey={(x) => x.id} exportName="lancamentos" initialSort={{ key: "data", dir: "desc" }}
+    empty={<Empty title="Nenhum lançamento no período" text="Registre o primeiro lançamento para acompanhar aqui." action={<ActionButton onClick={onCreate}><Plus size={17} /> Novo registro</ActionButton>} />} /></div>;
 }
 
 function ExpenseTable({ rows, pay }: { rows: any[]; pay: (x: any) => void }) {
-  return (
-    <div className="overflow-hidden rounded-2xl border bg-white">
-      {rows.length ? <table className="w-full text-left text-sm"><thead className="bg-slate-50"><tr>{["Vencimento", "Descrição", "Valor", "Status", "Ações"].map((x) => <th key={x} className="px-5 py-3">{x}</th>)}</tr></thead><tbody>{rows.map((x) => <tr key={x.id} className="border-t"><td className="px-5 py-4">{formatDate(x.data_vencimento)}</td><td className="font-medium">{x.descricao}</td><td className="font-semibold"><FinancialAmount value={x.valor} kind="pendente" /></td><td><Badge status={x.status} /></td><td><button onClick={() => pay(x)} className="p-2 text-emerald-600"><CheckCircle2 size={18} /></button></td></tr>)}</tbody></table> : <Empty />}
-    </div>
-  );
+  const columns: Column<any>[] = [
+    { key: "venc", label: "Vencimento", sortValue: (x) => ymd(x.data_vencimento), exportValue: (x) => formatDate(x.data_vencimento), render: (x) => <span className="tabular-nums text-slate-500">{formatDate(x.data_vencimento)}</span> },
+    { key: "descricao", label: "Descrição", sortValue: (x) => x.descricao || "", render: (x) => <span className="font-semibold text-slate-900">{x.descricao}</span> },
+    { key: "valor", label: "Valor", align: "right", sortValue: (x) => Number(x.valor) || 0, render: (x) => <span className="font-semibold tabular-nums"><FinancialAmount value={x.valor} kind="pendente" /></span> },
+    { key: "status", label: "Status", sortValue: (x) => x.status || "", render: (x) => <Badge status={x.status} /> },
+    { key: "acoes", label: "Ações", align: "right", render: (x) => <button onClick={() => pay(x)} className="inline-flex h-8 items-center gap-1.5 rounded-lg border border-emerald-200 bg-emerald-50 px-3 text-xs font-semibold text-emerald-700 hover:bg-emerald-100"><CheckCircle2 size={15} /> Dar baixa</button> },
+  ];
+  return <div className={tableBox}><DataTable columns={columns} rows={rows} rowKey={(x) => x.id} exportName="contas-pendentes" initialSort={{ key: "venc", dir: "asc" }}
+    empty={<Empty title="Nenhuma conta pendente" text="Tudo em dia. As contas em aberto aparecem aqui com o vencimento." icon={<CheckCircle2 size={20} />} />} /></div>;
 }
 
 function Modal({ title, close, children }: { title: string; close: () => void; children: any }) {

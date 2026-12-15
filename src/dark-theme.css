@@ -276,3 +276,14 @@ html.mw-dark .mw-connect-banner { background: var(--mw-card-2) !important; borde
 html.mw-dark .mw-connect-banner b { color: var(--mw-text) !important; }
 html.mw-dark .mw-connect-banner p { color: var(--mw-muted) !important; }
 html.mw-dark .mw-connect-banner a { background: var(--mw-card) !important; color: #7dd3fc !important; border-color: var(--mw-border) !important; }
+
+/* Botão primário (ActionButton navy) e tabela padrão no modo escuro */
+html.mw-dark main button[class*="bg-[#061426]"]{background-color:#e8edf3!important;border-color:#e8edf3!important;color:#0b1622!important;box-shadow:none!important}
+html.mw-dark main button[class*="bg-[#061426]"]:hover{background-color:#ffffff!important}
+html.mw-dark main button[class*="bg-[#061426]"] svg{color:#0b1622!important}
+html.mw-dark .mw-datatable thead tr{background-color:var(--mw-card-2)!important}
+html.mw-dark .mw-datatable tbody tr:nth-child(even){background-color:rgba(255,255,255,.025)!important}
+html.mw-dark .mw-datatable tbody tr:hover{background-color:#1b303f!important}
+html.mw-dark .mw-empty{background-color:var(--mw-card-2)!important;border-color:var(--mw-border)!important}
+html.mw-dark .mw-empty strong{color:var(--mw-text)!important}
+html.mw-dark main :is(.text-amber-900,.text-amber-800,.text-amber-900 *){color:#fcd9a0!important}

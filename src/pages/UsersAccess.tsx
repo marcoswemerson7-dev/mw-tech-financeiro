@@ -44,7 +44,7 @@ export default function UsersAccess() {
     }
   }
 
-  return <div className="space-y-7">
+  return <div className="space-y-6">
     <Toast message={toast}/>
     <PageHeader title="Usuários e acessos" subtitle="Defina o que cada funcionário poderá visualizar e administrar dentro do MW TECH Control."
       actions={<ActionButton onClick={() => setEdit({ status: "ativo", cargo: "Colaborador", modulos: ["dashboard"] })}><Plus size={18}/>Adicionar funcionário</ActionButton>}/>
@@ -53,7 +53,7 @@ export default function UsersAccess() {
       <Summary title="Ativos" value={rows.filter((x) => x.status === "ativo").length} icon={<ShieldCheck size={25}/>} tone="green"/>
       <Summary title="Acessos configurados" value={rows.reduce((n,x)=>n+x.modulos.length,0)} icon={<KeyRound size={25}/>} tone="gold"/>
     </div>
-    {error && <p className="rounded-xl border border-rose-200 bg-rose-50 p-4 text-rose-700">{error}</p>}
+    {error && <p className="flex items-start gap-2 rounded-xl border border-amber-200 bg-amber-50 px-4 py-3 text-sm text-amber-900"><ShieldCheck size={17} className="mt-0.5 shrink-0"/><span><b>Gestão de acessos indisponível.</b> {error === "Função administrativa não configurada." ? "A função administrativa do Appwrite ainda não foi configurada para este ambiente." : error}</span></p>}
     {rows.length ? <div className="overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-sm">
       <div className="overflow-x-auto"><table className="w-full min-w-[900px] text-left text-[14px]">
         <thead className="bg-[#061426] text-[12px] uppercase tracking-wide text-white"><tr>{["Funcionário","Cargo","Status","Permissões","Ações"].map((x)=><th key={x} className="px-6 py-4">{x}</th>)}</tr></thead>
@@ -65,7 +65,7 @@ export default function UsersAccess() {
           <td className="px-6 py-5"><div className="flex gap-2"><button onClick={()=>setEdit(item)} disabled={Boolean(busyRow)} className="grid size-10 place-items-center rounded-xl border border-blue-100 bg-blue-50 text-blue-700 disabled:opacity-50"><Pencil size={16}/></button><button onClick={()=>remove(item.id)} disabled={busyRow===item.id} className="grid size-10 place-items-center rounded-xl border border-rose-100 bg-rose-50 text-rose-700 disabled:opacity-50"><Trash2 size={16}/></button></div></td>
         </tr>)}</tbody>
       </table></div>
-    </div>:<Empty/>}
+    </div>:<Empty title="Nenhum funcionário cadastrado" text="Adicione funcionários e marque os módulos que cada um pode acessar." icon={<UsersRound size={20}/>} action={<ActionButton onClick={() => setEdit({ status: "ativo", cargo: "Colaborador", modulos: ["dashboard"] })}><Plus size={18}/>Adicionar funcionário</ActionButton>}/>}
     {edit && <div className="fixed inset-0 z-50 grid place-items-center bg-slate-950/60 p-4"><div className="max-h-[92vh] w-full max-w-3xl overflow-auto rounded-2xl bg-white">
       <div className="sticky top-0 z-10 flex items-center justify-between border-b bg-white px-7 py-5"><div><h3 className="text-xl font-semibold">Acesso do funcionário</h3><p className="mt-1 text-sm text-slate-500">Marque somente os módulos necessários para o trabalho.</p></div><button onClick={()=>setEdit(null)}><X/></button></div>
       <form onSubmit={save} className="grid gap-5 p-7 sm:grid-cols-2">

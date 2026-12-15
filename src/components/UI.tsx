@@ -159,34 +159,63 @@ export function Badge({ status }: { status: string }) {
   );
 }
 
-export const Empty = () => (
-  <div className="mx-auto my-8 flex max-w-md flex-col items-center justify-center rounded-2xl border border-dashed border-slate-200 bg-slate-50/70 px-6 py-10 text-center">
-    <span className="grid size-12 place-items-center rounded-2xl bg-white text-slate-400 shadow-sm">
-      <Search size={20} />
-    </span>
-    <strong className="mt-4 text-[15px] text-[#0b1f3a]">Nenhum registro encontrado</strong>
-    <p className="mt-1 text-[13px] text-slate-500">
-      Ajuste os filtros ou cadastre novos dados para preencher esta área.
-    </p>
-  </div>
-);
+export function Empty({
+  title = "Nenhum registro encontrado",
+  text = "Ajuste os filtros ou cadastre novos dados para preencher esta área.",
+  action,
+  icon,
+}: {
+  title?: string;
+  text?: string;
+  action?: ReactNode;
+  icon?: ReactNode;
+} = {}) {
+  return (
+    <div className="mw-empty mx-auto my-8 flex max-w-md flex-col items-center justify-center rounded-2xl border border-dashed border-slate-200 bg-slate-50/70 px-6 py-10 text-center">
+      <span className="grid size-12 place-items-center rounded-2xl bg-white text-slate-400 shadow-sm">
+        {icon ?? <Search size={20} />}
+      </span>
+      <strong className="mt-4 text-[15px] text-slate-900">{title}</strong>
+      <p className="mt-1 text-[13px] text-slate-500">{text}</p>
+      {action ? <div className="mt-5">{action}</div> : null}
+    </div>
+  );
+}
+
+const SECTION_LABELS: Array<[RegExp, string]> = [
+  [/^\/(caixa|movimentacoes|despesas|contas-receber|contas|relatorios|receitas|retiradas)/, "Financeiro"],
+  [/^\/(documentos-financeiros|certidoes)/, "Fiscal"],
+  [/^\/(clientes|central-municipal)/, "Comercial"],
+  [/^\/(agenda|despachante|escritorio-virtual)/, "Operacional"],
+  [/^\/(sistemas|monitoramento|projetos-codigo|acesso-remoto|suporte)/, "Tecnologia"],
+  [/^\/(usuarios|armazenamento|configuracoes)/, "Administração"],
+];
 
 export function PageHeader({
   title,
   subtitle,
   actions,
+  eyebrow,
 }: {
   title: string;
   subtitle: string;
   actions?: ReactNode;
+  eyebrow?: string;
 }) {
+  const path = typeof window === "undefined" ? "" : window.location.pathname;
+  const section = eyebrow ?? SECTION_LABELS.find(([re]) => re.test(path))?.[1];
   return (
-    <section className="flex flex-wrap items-end justify-between gap-4">
+    <section className="mw-page-header flex flex-wrap items-end justify-between gap-4">
       <div className="min-w-0">
-        <h2 className="text-[32px] font-semibold leading-tight tracking-[-0.02em] text-[#061426] sm:text-[38px]">
+        {section ? (
+          <p className="mb-1.5 text-[11px] font-semibold uppercase tracking-[.16em] text-mw-accent-strong">
+            {section}
+          </p>
+        ) : null}
+        <h2 className="text-[28px] font-semibold leading-tight tracking-[-0.02em] text-slate-900 sm:text-[32px]">
           {title}
         </h2>
-        <p className="mt-2 max-w-3xl text-[15px] leading-6 text-slate-500 sm:text-base">
+        <p className="mt-1.5 max-w-3xl text-[14px] leading-6 text-slate-500 sm:text-[15px]">
           {subtitle}
         </p>
       </div>
