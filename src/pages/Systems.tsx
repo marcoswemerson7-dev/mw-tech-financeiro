@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useState } from "react";
 import { Building2, ExternalLink, Globe2, ImagePlus, Pencil, Plus, Server, Trash2, X, Landmark, Truck, FolderKanban, FileCheck2, ShieldCheck, Search, LayoutGrid, List, Github, Database, Triangle, FolderOpen, CheckCircle2, Clock3, PauseCircle, CircleDashed, Layers } from "lucide-react";
 import { ActionButton, Empty, PageHeader, Toast } from "../components/UI";
+import { account } from "../lib/appwrite";
 import { deleteManagedSystem, getManagedSystems, getManagedSystemsCached, saveManagedSystem, type ManagedSystem, uploadSystemLogo } from "../services/managedSystems";
 
 // Catálogo visual de implantação: não cria registros no Appwrite nem inventa URLs.
@@ -51,7 +52,58 @@ function completeness(item: Partial<ManagedSystem>) {
   return Math.round((filled / COMPLETENESS_FIELDS.length) * 100);
 }
 
+type InfraInventory = {
+  accounts: {email:string;platform:string;login_method:string|null}[];
+  organizations: {org_key:string;name:string;plan:string|null}[];
+  projects: {project_key:string;provider_ref:string|null;org_key:string;name:string;region:string;status:string;system_name:string|null;organ_name:string|null;dashboard_url:string|null}[];
+  links: {email:string;project_key:string;relationship_status:string;notes:string|null}[];
+};
+const INFRA_SYSTEM_KEYS: Record<string,string> = {rg:"licita-rg",bg:"licita-bg",camara_licita:"camara-licita",camara_frota:"frota-camara",camara_patrimonio:"camara-patrimonio"};
+function mergeInfra(item:ManagedSystem, inventory:InfraInventory|null):ManagedSystem {
+  if(!inventory)return item;
+  const ref = item.supabase_url?.match(/(?:project\/|https?:\/\/)([a-z0-9]{20})(?:[./]|$)/i)?.[1];
+  const p=inventory.projects.find(p=>p.provider_ref && p.provider_ref===ref) || inventory.projects.find(p=>p.project_key===INFRA_SYSTEM_KEYS[systemKey(item)]);
+  if(!p)return item;
+  const emails=inventory.links.filter(l=>l.project_key===p.project_key&&l.relationship_status==="informado").map(l=>l.email);
+  return {...item,supabase_project:item.supabase_project||p.name,supabase_url:item.supabase_url||p.dashboard_url||"",supabase_email:item.supabase_email||emails[0]||""};
+}
+function InfraPanel({inventory,error,loading,refresh}:{inventory:InfraInventory|null;error:string;loading:boolean;refresh:()=>void}){
+ const [search,setSearch]=useState("");
+ const [filter,setFilter]=useState("");
+ return <section className="rounded-lg border border-slate-200 bg-white mw-dark-card p-4 space-y-3">
+  <div className="flex flex-wrap items-center justify-between gap-2"><div><h2 className="text-base font-semibold flex items-center gap-2"><Database size={18}/> Contas e projetos Supabase</h2><p className="text-xs text-slate-500">Inventário administrativo · dados salvos no Supabase</p></div><button onClick={refresh} className="rounded-md border border-slate-200 px-3 py-2 text-xs font-semibold">Atualizar</button></div>
+  {loading?<p className="text-sm text-slate-500">Carregando inventário…</p>:error?<p role="alert" className="text-sm text-amber-700">{error}</p>:inventory&&<>
+  <div className="flex flex-wrap gap-3 text-sm"><span>{inventory.accounts.length} contas</span><span>{inventory.projects.length} projetos</span><span>{inventory.projects.filter(p=>p.status==="pausado").length} pausados</span></div>
+  <div className="grid gap-2 sm:grid-cols-2"><input aria-label="Pesquisar inventário" className="input" placeholder="Pesquisar projeto, organização ou e-mail" value={search} onChange={e=>setSearch(e.target.value)}/><select aria-label="Filtrar situação" className="input" value={filter} onChange={e=>setFilter(e.target.value)}><option value="">Todas as situações</option><option value="ativo">Ativos</option><option value="pausado">Pausados</option><option value="sem_indicacao_de_pausa">A confirmar</option></select></div>
+  {inventory.accounts.map(a=>{
+   const links=inventory.links.filter(l=>l.email===a.email);
+   const projects=inventory.projects.filter(p=>links.some(l=>l.project_key===p.project_key)&&(!filter||p.status===filter)&&normalized([p.name,p.system_name,p.organ_name,a.email,inventory.organizations.find(o=>o.org_key===p.org_key)?.name].join(" ")).includes(normalized(search)));
+   if(!projects.length)return null;
+   return <div key={a.email} className="overflow-hidden rounded-md border border-slate-200"><div className="flex flex-wrap gap-2 items-center justify-between bg-slate-50 mw-dark-inner px-3 py-2"><strong className="break-all text-sm">{a.email}</strong><span className="text-xs text-slate-500">{a.login_method||"Supabase"}</span></div><div className="overflow-x-auto"><table className="w-full text-left text-xs"><thead className="text-slate-500"><tr><th className="p-2">Projeto / sistema</th><th className="p-2">Organização / plano</th><th className="p-2">Região</th><th className="p-2">Situação</th><th className="p-2">Acesso</th></tr></thead><tbody>{projects.map(p=>{const org=inventory.organizations.find(o=>o.org_key===p.org_key);const l=links.find(l=>l.project_key===p.project_key);return <tr key={p.project_key} className="border-t border-slate-200"><td className="p-2"><strong>{p.name}</strong><div className="text-slate-500">{p.system_name} {p.organ_name}</div>{l?.relationship_status==="a_confirmar"&&<span className="text-amber-700">Vínculo a confirmar</span>}</td><td className="p-2">{org?.name||"—"}<div className="text-slate-500">{org?.plan||"Plano a confirmar"}</div></td><td className="p-2">{p.region}</td><td className="p-2">{p.status==="ativo"?"Ativo":p.status==="pausado"?"Pausado":"A confirmar"}</td><td className="p-2">{p.dashboard_url?<a className="inline-flex items-center gap-1 underline" href={p.dashboard_url} target="_blank" rel="noreferrer">Abrir painel <ExternalLink size={12}/></a>:<span>Ref. pendente</span>}</td></tr>})}</tbody></table></div></div>
+  })}
+  </>}
+ </section>
+}
+
 export default function Systems() {
+  const [inventory,setInventory]=useState<InfraInventory|null>(null);
+  const [infraError,setInfraError]=useState("");
+  const [infraLoading,setInfraLoading]=useState(true);
+  const [infraVersion,setInfraVersion]=useState(0);
+  useEffect(()=>{
+   let active=true;
+   setInfraLoading(true);setInfraError("");
+   (async()=>{
+    const base=String(import.meta.env.VITE_MW_SUPABASE_URL||"").replace(/\/$/,"");
+    if(!base)throw new Error("Supabase do Control não configurado.");
+    const {jwt}=await account.createJWT();
+    const r=await fetch(base+"/functions/v1/mw-infra-inventory",{method:"POST",headers:{"Content-Type":"application/json","X-Appwrite-JWT":jwt},body:"{}",cache:"no-store"});
+    const data=await r.json();
+    if(!r.ok)throw new Error(data.error||"Falha no inventário.");
+    if(active)setInventory(data as InfraInventory);
+   })().catch(e=>{if(active){setInventory(null);setInfraError(String(e.message||"Inventário indisponível."));}}).finally(()=>{if(active)setInfraLoading(false);});
+   return()=>{active=false;};
+  },[infraVersion]);
   const cachedRows = getManagedSystemsCached();
   const [rows, setRows] = useState<ManagedSystem[]>(cachedRows || []);
   const [loading, setLoading] = useState(!cachedRows);
@@ -80,8 +132,8 @@ export default function Systems() {
     const missing = CATALOG.filter(item => !existing.has(item.catalogKey)).map(item => ({
       ...item, id: "catalog:" + item.catalogKey, created_at: "", updated_at: "",
     } as ManagedSystem));
-    return [...rows, ...missing].sort((a,b) => a.tipo_orgao.localeCompare(b.tipo_orgao,"pt-BR") || a.orgao.localeCompare(b.orgao,"pt-BR") || a.sistema.localeCompare(b.sistema,"pt-BR"));
-  }, [rows]);
+    return [...rows, ...missing].map(item=>mergeInfra(item,inventory)).sort((a,b) => a.tipo_orgao.localeCompare(b.tipo_orgao,"pt-BR") || a.orgao.localeCompare(b.orgao,"pt-BR") || a.sistema.localeCompare(b.sistema,"pt-BR"));
+  }, [rows, inventory]);
   const visible = useMemo(() => catalogRows.filter((item) =>
     (!environment || item.ambiente === environment) &&
     (!status || item.status === status) &&
@@ -147,6 +199,7 @@ export default function Systems() {
       <Stat icon={<Building2 size={18}/>} label="Órgãos atendidos" value={stats.orgaos} tone="bg-sky-50 text-sky-700" />
     </div>
 
+    <InfraPanel inventory={inventory} error={infraError} loading={infraLoading} refresh={()=>setInfraVersion(v=>v+1)}/>
     <div className="sys-toolbar flex flex-wrap items-center gap-3 rounded-xl border border-slate-200 bg-white p-3 shadow-sm">
       <label className="relative min-w-[240px] flex-1">
         <Search size={16} className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-slate-400"/>
