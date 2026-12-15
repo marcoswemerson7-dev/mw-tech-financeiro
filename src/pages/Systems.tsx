@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState } from "react";
-import { Building2, ExternalLink, Globe2, ImagePlus, Pencil, Plus, Server, Trash2, X, Landmark, Truck, FolderKanban, FileCheck2, ShieldCheck, Search, LayoutGrid, List, Github, Database, Triangle, FolderOpen, CheckCircle2, Clock3, PauseCircle, CircleDashed, Layers } from "lucide-react";
+import { Building2, ExternalLink, Globe2, ImagePlus, Pencil, Plus, Server, Trash2, X, Landmark, Truck, FolderKanban, FileCheck2, ShieldCheck, Search, LayoutGrid, List, Github, Database, Triangle, FolderOpen, CheckCircle2, Clock3, PauseCircle, CircleDashed, Layers, ChevronDown, RefreshCw } from "lucide-react";
 import { ActionButton, Empty, PageHeader, Toast } from "../components/UI";
 import { account } from "../lib/appwrite";
 import { deleteManagedSystem, getManagedSystems, getManagedSystemsCached, saveManagedSystem, type ManagedSystem, uploadSystemLogo } from "../services/managedSystems";
@@ -77,21 +77,59 @@ function mergeInfra(item:ManagedSystem, inventory:InfraInventory|null):ManagedSy
   const emails=inventory.links.filter(l=>l.project_key===p.project_key&&l.relationship_status==="informado").map(l=>l.email);
   return {...item,supabase_project:item.supabase_project||p.name,supabase_url:item.supabase_url||p.dashboard_url||"",supabase_email:item.supabase_email||emails[0]||""};
 }
+function InfraStatus({status}:{status:string}){
+ const map:Record<string,[string,string]>={ativo:["Ativo","bg-emerald-50 text-emerald-700 ring-emerald-200"],pausado:["Pausado","bg-slate-100 text-slate-600 ring-slate-200"]};
+ const [label,cls]=map[status]||["A confirmar","bg-amber-50 text-amber-700 ring-amber-200"];
+ return <span className={`sys-status inline-flex items-center gap-1.5 whitespace-nowrap rounded-full px-2.5 py-1 text-[11.5px] font-semibold ring-1 ring-inset ${cls}`}><i className={`size-1.5 rounded-full ${status==="ativo"?"bg-emerald-500":status==="pausado"?"bg-slate-400":"bg-amber-500"}`}/>{label}</span>;
+}
 function InfraPanel({inventory,error,loading,refresh}:{inventory:InfraInventory|null;error:string;loading:boolean;refresh:()=>void}){
  const [search,setSearch]=useState("");
  const [filter,setFilter]=useState("");
- return <section className="rounded-lg border border-slate-200 bg-white mw-dark-card p-4 space-y-3">
-  <div className="flex flex-wrap items-center justify-between gap-2"><div><h2 className="text-base font-semibold flex items-center gap-2"><Database size={18}/> Contas e projetos Supabase</h2><p className="text-xs text-slate-500">Inventário administrativo · dados salvos no Supabase</p></div><button onClick={refresh} className="rounded-md border border-slate-200 px-3 py-2 text-xs font-semibold">Atualizar</button></div>
+ const [open,setOpen]=useState(()=>localStorage.getItem("mw-control:infra-open")==="1");
+ const toggle=()=>setOpen(v=>{localStorage.setItem("mw-control:infra-open",v?"0":"1");return !v;});
+ const total=inventory?.projects.length||0;
+ const ativos=inventory?.projects.filter(p=>p.status==="ativo").length||0;
+ const pausados=inventory?.projects.filter(p=>p.status==="pausado").length||0;
+ return <section className="overflow-hidden rounded-xl border border-slate-200 bg-white mw-dark-card shadow-sm">
+  <div className="flex flex-wrap items-center gap-3 px-4 py-3.5">
+   <button type="button" onClick={toggle} aria-expanded={open} className="flex min-w-0 flex-1 items-center gap-3 text-left">
+    <span className="grid size-9 shrink-0 place-items-center rounded-lg bg-emerald-50 text-emerald-700 ring-1 ring-emerald-100"><Database size={18}/></span>
+    <span className="min-w-0">
+     <span className="block text-[15px] font-bold text-slate-900">Contas e projetos Supabase</span>
+     <span className="block text-[12.5px] text-slate-500">{loading?"Carregando inventário…":error?"Inventário indisponível":inventory?`${inventory.accounts.length} contas · ${total} projetos · ${ativos} ativos · ${pausados} pausados`:"Inventário administrativo"}</span>
+    </span>
+    <ChevronDown size={18} className={`ml-auto shrink-0 text-slate-400 transition-transform ${open?"rotate-180":""}`}/>
+   </button>
+   {open&&<button type="button" onClick={refresh} className="inline-flex h-9 items-center gap-1.5 rounded-lg border border-slate-200 px-3 text-[12.5px] font-semibold text-slate-700 hover:bg-slate-50"><RefreshCw size={14}/> Atualizar</button>}
+  </div>
+  {open&&<div className="space-y-4 border-t border-slate-200 p-4">
   {loading?<p className="text-sm text-slate-500">Carregando inventário…</p>:error?<p role="alert" className="text-sm text-amber-700">{error}</p>:inventory&&<>
-  <div className="flex flex-wrap gap-3 text-sm"><span>{inventory.accounts.length} contas</span><span>{inventory.projects.length} projetos</span><span>{inventory.projects.filter(p=>p.status==="pausado").length} pausados</span></div>
-  <div className="grid gap-2 sm:grid-cols-2"><input aria-label="Pesquisar inventário" className="input" placeholder="Pesquisar projeto, organização ou e-mail" value={search} onChange={e=>setSearch(e.target.value)}/><select aria-label="Filtrar situação" className="input" value={filter} onChange={e=>setFilter(e.target.value)}><option value="">Todas as situações</option><option value="ativo">Ativos</option><option value="pausado">Pausados</option><option value="sem_indicacao_de_pausa">A confirmar</option></select></div>
-  {inventory.accounts.map(a=>{
+  <div className="flex flex-wrap gap-2">
+   <label className="relative min-w-[240px] flex-1"><Search size={15} className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-slate-400"/><input type="search" aria-label="Pesquisar inventário" className="h-10 w-full rounded-lg border border-slate-300 bg-white pl-9 pr-3 text-[13px] outline-none focus:border-[#c2703d]" placeholder="Pesquisar projeto, organização ou e-mail" value={search} onChange={e=>setSearch(e.target.value)}/></label>
+   <select aria-label="Filtrar situação" className="h-10 rounded-lg border border-slate-300 bg-white px-3 text-[13px] font-medium outline-none" value={filter} onChange={e=>setFilter(e.target.value)}><option value="">Todas as situações</option><option value="ativo">Ativos</option><option value="pausado">Pausados</option><option value="sem_indicacao_de_pausa">A confirmar</option></select>
+  </div>
+  <div className="overflow-x-auto rounded-lg border border-slate-200">
+  <table className="w-full min-w-[820px] table-fixed text-left text-[13px]">
+   <colgroup><col className="w-[38%]"/><col className="w-[20%]"/><col className="w-[12%]"/><col className="w-[13%]"/><col className="w-[17%]"/></colgroup>
+   <thead className="sys-thead bg-slate-50 text-[11.5px] font-semibold uppercase tracking-wide text-slate-500"><tr><th className="px-4 py-2.5">Projeto / sistema</th><th className="px-4 py-2.5">Organização</th><th className="px-4 py-2.5">Região</th><th className="px-4 py-2.5">Situação</th><th className="px-4 py-2.5 text-right">Acesso</th></tr></thead>
+   {inventory.accounts.map(a=>{
    const links=inventory.links.filter(l=>l.email===a.email);
    const projects=inventory.projects.filter(p=>links.some(l=>l.project_key===p.project_key)&&(!filter||p.status===filter)&&normalized([p.name,p.system_name,p.organ_name,a.email,inventory.organizations.find(o=>o.org_key===p.org_key)?.name].join(" ")).includes(normalized(search)));
    if(!projects.length)return null;
-   return <div key={a.email} className="overflow-hidden rounded-md border border-slate-200"><div className="flex flex-wrap gap-2 items-center justify-between bg-slate-50 mw-dark-inner px-3 py-2"><strong className="break-all text-sm">{a.email}</strong><span className="text-xs text-slate-500">{a.login_method||"Supabase"}</span></div><div className="overflow-x-auto"><table className="w-full text-left text-xs"><thead className="text-slate-500"><tr><th className="p-2">Projeto / sistema</th><th className="p-2">Organização / plano</th><th className="p-2">Região</th><th className="p-2">Situação</th><th className="p-2">Acesso</th></tr></thead><tbody>{projects.map(p=>{const org=inventory.organizations.find(o=>o.org_key===p.org_key);const l=links.find(l=>l.project_key===p.project_key);return <tr key={p.project_key} className="border-t border-slate-200"><td className="p-2"><strong>{p.name}</strong><div className="text-slate-500">{p.system_name} {p.organ_name}</div>{l?.relationship_status==="a_confirmar"&&<span className="text-amber-700">Vínculo a confirmar</span>}</td><td className="p-2">{org?.name||"—"}<div className="text-slate-500">{org?.plan||"Plano a confirmar"}</div></td><td className="p-2">{p.region}</td><td className="p-2">{p.status==="ativo"?"Ativo":p.status==="pausado"?"Pausado":"A confirmar"}</td><td className="p-2">{p.dashboard_url?<a className="inline-flex items-center gap-1 underline" href={p.dashboard_url} target="_blank" rel="noreferrer">Abrir painel <ExternalLink size={12}/></a>:<span>Ref. pendente</span>}</td></tr>})}</tbody></table></div></div>
+   return <tbody key={a.email} className="divide-y divide-slate-100 border-t border-slate-200">
+    <tr className="bg-slate-50/60 mw-dark-inner"><td colSpan={5} className="px-4 py-2"><span className="flex items-center gap-2"><span className="grid size-6 place-items-center rounded-full bg-[#10243a] text-[11px] font-bold uppercase text-white">{a.email.charAt(0)}</span><b className="truncate text-[13px] text-slate-900">{a.email}</b><span className="text-[12px] text-slate-500">· {projects.length} projeto{projects.length===1?"":"s"}</span></span></td></tr>
+    {projects.map(p=>{const org=inventory.organizations.find(o=>o.org_key===p.org_key);const l=links.find(l=>l.project_key===p.project_key);return <tr key={p.project_key} className="align-middle hover:bg-slate-50/70">
+     <td className="px-4 py-3"><div className="flex items-center gap-2"><b className="truncate text-slate-900">{p.name}</b>{l?.relationship_status==="a_confirmar"&&<span title="Vínculo entre a conta e o projeto ainda não confirmado" className="shrink-0 rounded bg-amber-50 px-1.5 py-0.5 text-[10.5px] font-semibold text-amber-700 ring-1 ring-inset ring-amber-200">vínculo a confirmar</span>}</div><div className="truncate text-[12.5px] text-slate-500">{[p.system_name,p.organ_name].filter(Boolean).join(" · ")||"—"}</div></td>
+     <td className="px-4 py-3"><div className="truncate">{org?.name||"—"}</div><div className="text-[12px] text-slate-500">Plano {org?.plan||"a confirmar"}</div></td>
+     <td className="px-4 py-3"><code className="rounded bg-slate-100 px-1.5 py-0.5 text-[12px] text-slate-600">{p.region}</code></td>
+     <td className="px-4 py-3"><InfraStatus status={p.status}/></td>
+     <td className="px-4 py-3 text-right">{p.dashboard_url?<a className="inline-flex h-8 items-center gap-1.5 rounded-lg border border-slate-200 px-2.5 text-[12.5px] font-semibold text-slate-800 hover:border-slate-300 hover:bg-slate-50" href={p.dashboard_url} target="_blank" rel="noreferrer">Abrir painel <ExternalLink size={13}/></a>:<span className="text-[12.5px] text-slate-400">Ref. pendente</span>}</td>
+    </tr>})}
+   </tbody>
   })}
+  </table></div>
   </>}
+  </div>}
  </section>
 }
 
@@ -209,7 +247,6 @@ export default function Systems() {
       <Stat icon={<Building2 size={18}/>} label="Órgãos atendidos" value={stats.orgaos} tone="bg-sky-50 text-sky-700" />
     </div>
 
-    <InfraPanel inventory={inventory} error={infraError} loading={infraLoading} refresh={()=>setInfraVersion(v=>v+1)}/>
     <div className="sys-toolbar flex flex-wrap items-center gap-3 rounded-xl border border-slate-200 bg-white p-3 shadow-sm">
       <label className="relative min-w-[240px] flex-1">
         <Search size={16} className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-slate-400"/>
@@ -242,6 +279,8 @@ export default function Systems() {
         <div className="grid gap-4 md:grid-cols-2 2xl:grid-cols-3">{systems.map((item) => <SystemCard key={item.id} item={item} onEdit={() => setEdit(item)} onRemove={() => remove(item.id)} busy={busyRow === item.id} />)}</div>
       </section>;
     })}</div>}
+
+    <InfraPanel inventory={inventory} error={infraError} loading={infraLoading} refresh={()=>setInfraVersion(v=>v+1)}/>
     {edit && <Modal title={edit.id && !edit.id.startsWith("catalog:") ? "Editar sistema" : "Completar cadastro do sistema"} close={() => setEdit(null)}>
       <form onSubmit={save} className="grid gap-4 sm:grid-cols-2">
         <Field label="Órgão" wide><input name="orgao" required defaultValue={edit.orgao || ""} className="input"/></Field>

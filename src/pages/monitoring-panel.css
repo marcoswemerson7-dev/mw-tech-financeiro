@@ -543,3 +543,22 @@ html.mw-dark .mw-monitor-mobile .bg-slate-200 { background-color: var(--mw-borde
 html.mw-dark .mw-monitor-mobile .text-emerald-800 { color: #6ee7b7 !important; }
 html.mw-dark .mw-monitor-mobile .text-amber-800 { color: #fcd34d !important; }
 html.mw-dark .mw-monitor-mobile .text-rose-800 { color: #fda4af !important; }
+
+/* ===== Gráfico de latência: visual estável e profissional (sem efeitos em movimento) ===== */
+.mw-monitor-panel .mp-market-chart .mp-live-sweep-track,
+.mw-monitor-panel .mp-market-chart .mp-chart-scan,
+.mw-monitor-panel .mp-market-chart .mp-live-pulse { display: none !important; }
+.mw-monitor-panel .mp-market-chart .recharts-area-curve { filter: none !important; animation: none !important; }
+.mw-monitor-panel .mp-market-chart { background: none !important; }
+.mw-monitor-panel .mp-gauge-ring,
+.mw-monitor-panel .mp-gauge-ring::before,
+.mw-monitor-panel .mp-sparkline-dot,
+.mw-monitor-panel .mp-latency-dot,
+.mw-monitor-panel .mp-latency-dot::before,
+.mw-monitor-panel .mp-latency-dot::after { animation: none !important; }
+.mw-monitor-panel .mp-latency-dot::after { display: none !important; }
+.mw-monitor-panel .mp-sparkline polyline { filter: none !important; }
+.mw-monitor-panel .mp-system-performance:hover,
+.mw-monitor-panel .mp-system-performance:focus-visible,
+.mw-monitor-panel .mp-performance-selected { transform: none; box-shadow: 0 4px 14px rgba(15,35,60,.08); }
+.mw-monitor-panel .mp-market-chart .recharts-cartesian-axis-tick text { fill: var(--mp-muted); }

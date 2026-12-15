@@ -50,6 +50,7 @@ import {
 import { getCachedDriveStorageUsage, getDriveStorageUsage, type DriveStorageUsage } from "../services/googleDrive";
 import { MonitoringTabs } from "../components/MonitoringTabs";
 
+const msNum = (value: number | null | undefined) => (typeof value === "number" && Number.isFinite(value) ? String(Math.round(value)) : "—");
 const fixed = (value: unknown, digits: number) => (Number.isFinite(Number(value)) ? Number(value) : 0).toFixed(digits);
 
 const refreshEveryMs = 60000;
@@ -744,7 +745,7 @@ export default function Monitoring() {
           <div className="flex items-center gap-3">
             <span className="grid size-11 place-items-center rounded-2xl mp-card text-amber-500"><Gauge size={22} /></span>
             <div>
-              <h2 className="mp-title text-lg font-semibold">Ping / Latência em tempo real</h2>
+              <h2 className="mp-title text-lg font-semibold">Latência dos sistemas</h2>
               <p className="mp-muted text-xs">Medições reais a cada 60 segundos · {chartHistory.length} leituras na janela selecionada</p>
             </div>
           </div>
@@ -760,46 +761,38 @@ export default function Monitoring() {
           </div>
           </div>
         </div>
-        <div className="grid gap-3 p-4 xl:grid-cols-[minmax(0,1fr)_330px]">
+        <div className="grid gap-3 p-4 xl:grid-cols-[minmax(0,1fr)_340px] xl:items-start">
           <div className="mp-card min-w-0 rounded-2xl p-3">
-            <div className="mp-market-chart relative h-[260px] w-full overflow-hidden">
-              {/* Independent moving sweep: stays animated even when Recharts has no new readings. */}
-              <div className="mp-live-sweep-track" aria-hidden="true">
-                <div className="mp-live-sweep-beam"><span className="mp-live-sweep-orb" /></div>
-              </div>
+            <div className="mp-market-chart relative h-[340px] w-full overflow-hidden">
               <ResponsiveContainer width="100%" height="100%">
                 <AreaChart data={chartHistory} margin={{ top: 12, right: 12, left: 0, bottom: 5 }}>
                   <defs>
                     {chartStats.map(({ item, color }) => (
                       <linearGradient key={item.key} id={`mw-latency-fill-${item.key.replace(/[^a-zA-Z0-9_-]/g, "-")}`} x1="0" y1="0" x2="0" y2="1">
-                        <stop offset="0%" stopColor={color} stopOpacity={0.18} />
+                        <stop offset="0%" stopColor={color} stopOpacity={isolatedLatencySystem ? 0.14 : 0} />
                         <stop offset="95%" stopColor={color} stopOpacity={0} />
                       </linearGradient>
                     ))}
                   </defs>
-                  <CartesianGrid strokeDasharray="3 5" />
+                  <CartesianGrid vertical={false} strokeDasharray="0" stroke="var(--mp-border)" strokeOpacity={0.6} />
                   <XAxis dataKey="timestamp" type="category" scale="point" interval="preserveStartEnd"
                     tickFormatter={(value) => new Date(value).toLocaleTimeString("pt-BR", { hour: "2-digit", minute: "2-digit" })}
-                    tick={{ fontSize: 10 }} axisLine={false} tickLine={false} minTickGap={26} />
-                  <YAxis tick={{ fontSize: 10 }} width={55} axisLine={false} tickLine={false} unit=" ms" domain={[0, "auto"]} scale="sqrt" />
-                  <Tooltip wrapperClassName="mp-chart-tooltip" cursor={{ stroke: "#38bdf8", strokeWidth: 1, strokeDasharray: "4 5" }} contentStyle={{ borderRadius: 14, fontSize: 12, padding: "12px 14px", backgroundColor: "var(--mp-tooltip)", color: "var(--mp-text)", border: "1px solid var(--mp-border)", boxShadow: "0 16px 35px rgba(0,0,0,.22)" }} labelStyle={{ color: "var(--mp-muted)", marginBottom: 6 }} labelFormatter={(value) => new Date(Number(value)).toLocaleTimeString("pt-BR")} formatter={(value) => formatMs(typeof value === "number" ? value : Number(value))} />
+                    tick={{ fontSize: 11 }} axisLine={false} tickLine={false} minTickGap={40} />
+                  <YAxis tick={{ fontSize: 11 }} width={58} axisLine={false} tickLine={false} unit=" ms" domain={[0, (max: number) => Math.max(50, Math.ceil(max * 1.15 / 25) * 25)]} allowDecimals={false} tickCount={5} />
+                  <Tooltip wrapperClassName="mp-chart-tooltip" cursor={{ stroke: "var(--mp-muted)", strokeWidth: 1, strokeOpacity: 0.5 }} contentStyle={{ borderRadius: 14, fontSize: 12, padding: "12px 14px", backgroundColor: "var(--mp-tooltip)", color: "var(--mp-text)", border: "1px solid var(--mp-border)", boxShadow: "0 16px 35px rgba(0,0,0,.22)" }} labelStyle={{ color: "var(--mp-muted)", marginBottom: 6 }} labelFormatter={(value) => new Date(Number(value)).toLocaleTimeString("pt-BR")} formatter={(value) => formatMs(typeof value === "number" ? value : Number(value))} />
                   {chartStats.filter(({item}) => !isolatedLatencySystem || item.key === isolatedLatencySystem).map(({ item, color }) => (
                     <Fragment key={item.key}>
-                      <Area type="linear" dataKey={item.key} name={systemChartLabel(item)}
+                      <Area type="monotone" dataKey={item.key} name={systemChartLabel(item)}
                         stroke={color} fill={`url(#mw-latency-fill-${item.key.replace(/[^a-zA-Z0-9_-]/g, "-")})`}
-                        strokeWidth={focusedLatencySystem === item.key || isolatedLatencySystem === item.key ? 4 : 2.7} strokeOpacity={focusedLatencySystem && focusedLatencySystem !== item.key ? 0.2 : 1} dot={chartHistory.length < 3 ? { r: 3 } : false} activeDot={{ r: 5, strokeWidth: 2 }}
-                        connectNulls={false} isAnimationActive={false} />
-                      <Area className="mp-live-pulse" type="linear" dataKey={item.key}
-                        stroke={color} strokeWidth={3.8} strokeOpacity={0.9} strokeDasharray="8 26"
-                        fill="none" dot={false} activeDot={false} legendType="none" tooltipType="none"
+                        strokeWidth={focusedLatencySystem === item.key || isolatedLatencySystem === item.key ? 2.75 : 1.75} strokeOpacity={focusedLatencySystem && focusedLatencySystem !== item.key ? 0.15 : 1} dot={chartHistory.length < 3 ? { r: 2.5, strokeWidth: 0, fill: color } : false} activeDot={{ r: 4, strokeWidth: 2, stroke: "var(--mp-card)" }}
                         connectNulls={false} isAnimationActive={false} />
                     </Fragment>
                   ))}
                 </AreaChart>
               </ResponsiveContainer>
             </div>
-            <p className="mp-muted mt-2 text-[11px]">Duas requisições HTTP sequenciais medidas pela Vercel. A segunda pode aproveitar uma conexão existente, mas a reutilização não é garantida. Não mede ping ICMP nem carregamento da tela.</p>
-            <div className="mp-mobile-legend mt-2 flex flex-wrap justify-center gap-x-5 gap-y-2">
+            <p className="mp-muted mt-2 px-1 text-[11px]" title="Duas requisições HTTP sequenciais medidas pela Vercel. A segunda pode aproveitar uma conexão existente, mas a reutilização não é garantida. Não mede ping ICMP nem carregamento da tela.">Tempo de resposta HTTP medido pela Vercel · passe o mouse no gráfico para ver cada leitura.</p>
+            <div className="mp-mobile-legend mt-3 flex flex-wrap gap-x-2 gap-y-1.5 border-t mp-divider px-1 pt-3">
               {chartStats.map(({ item, color }) => (
                 <button type="button" key={item.key} aria-pressed={isolatedLatencySystem === item.key} onClick={() => setIsolatedLatencySystem(prev => prev === item.key ? null : item.key)} onMouseEnter={() => setFocusedLatencySystem(item.key)} onMouseLeave={() => setFocusedLatencySystem(null)} className={`mp-legend-option mp-muted flex items-center gap-2 rounded-lg px-2 py-1 text-xs ${isolatedLatencySystem === item.key ? "mp-legend-active" : ""}`}><i className="mp-latency-dot relative size-3 rounded-full" style={{ backgroundColor: color,color }} />{systemChartLabel(item)}</button>
               ))}
@@ -807,13 +800,13 @@ export default function Monitoring() {
           </div>
           <div className="flex min-w-0 flex-col gap-3">
             <div className="mp-card mp-mobile-metrics overflow-x-auto rounded-2xl p-3">
-              <table className="w-full text-left text-[11px]">
-                <thead><tr className="mp-muted border-b mp-divider"><th className="pb-3 font-semibold">Sistema</th><th className="pb-3 font-semibold">Atual</th><th className="pb-3 font-semibold">Mín</th><th className="pb-3 font-semibold">Máx</th><th className="pb-3 font-semibold">Média</th></tr></thead>
+              <table className="w-full text-left text-[12px]"><caption className="mp-muted caption-bottom pt-2 text-right text-[10px]">valores em milissegundos (ms)</caption>
+                <thead><tr className="mp-muted border-b mp-divider"><th className="pb-2.5 font-semibold">Sistema</th><th className="pb-2.5 pl-2 text-right font-semibold">Atual</th><th className="pb-2.5 pl-2 text-right font-semibold">Mín</th><th className="pb-2.5 pl-2 text-right font-semibold">Máx</th><th className="pb-2.5 pl-2 text-right font-semibold">Média</th></tr></thead>
                 <tbody>{chartStats.map(({ item, color, current, min, max, avg }) => (
                   <tr key={item.key} className="border-b mp-divider last:border-b-0">
                     <td className="py-3 pr-2"><span className="flex items-center gap-2"><i className="mp-latency-dot relative size-3 shrink-0 rounded-full" style={{ backgroundColor: color }} /><span className="mp-title font-medium">{systemChartLabel(item)}</span></span></td>
-                    <td className="py-3 font-semibold" style={{ color }}>{formatMs(current)}</td>
-                    <td className="mp-muted py-3">{formatMs(min)}</td><td className="mp-muted py-3">{formatMs(max)}</td><td className="mp-muted py-3">{formatMs(avg)}</td>
+                    <td className="mp-title whitespace-nowrap py-3 pl-2 text-right font-semibold tabular-nums">{msNum(current)}</td>
+                    <td className="mp-muted whitespace-nowrap py-3 pl-2 text-right tabular-nums">{msNum(min)}</td><td className="mp-muted whitespace-nowrap py-3 pl-2 text-right tabular-nums">{msNum(max)}</td><td className="mp-muted whitespace-nowrap py-3 pl-2 text-right tabular-nums">{msNum(avg)}</td>
                   </tr>
                 ))}</tbody>
               </table>
@@ -855,14 +848,13 @@ export default function Monitoring() {
                     <span className="mp-live-pill shrink-0 rounded-full px-2 py-1 text-[9px] font-bold">60 s</span>
                   </div>
                   <div className="mt-2 grid grid-cols-[minmax(100px,1fr)_minmax(0,1fr)] items-center gap-2">
-                    <div className="mp-gauge" role="img" aria-label={`Latência de ${systemChartLabel(item)}: ${formatMs(current)}`}><div className="mp-gauge-ring mp-gauge-animated" style={{ "--gauge-color":color, "--gauge-angle":`${dial*180/1000}deg` } as CSSProperties}/><div className="mp-gauge-value">{formatMs(current)}</div></div>
+                    <div className="mp-gauge" role="img" aria-label={`Latência de ${systemChartLabel(item)}: ${formatMs(current)}`}><div className="mp-gauge-ring" style={{ "--gauge-color":color, "--gauge-angle":`${dial*180/1000}deg` } as CSSProperties}/><div className="mp-gauge-value">{formatMs(current)}</div></div>
                     <div className="min-w-0"><p className="mp-muted text-[10px]">Últimas leituras</p><svg className="mp-sparkline h-[72px] w-full" viewBox="0 0 300 80" preserveAspectRatio="none" role="img" aria-label={`Tendência com ${readings.length} medições reais`}>
                       <path d="M 0 65 H 300" stroke="var(--mp-border)" strokeDasharray="3 5" fill="none"/>
                       {readings.length > 1 && <>
-                        <polyline points={sparkline} fill="none" stroke={color} strokeWidth="3" strokeLinecap="round" strokeLinejoin="round" vectorEffect="non-scaling-stroke"/>
-                        <polyline className="mp-sparkline-flow" points={sparkline} fill="none" stroke={color} strokeWidth="4" strokeOpacity=".65" strokeDasharray="3 22" strokeLinecap="round" strokeLinejoin="round" vectorEffect="non-scaling-stroke" aria-hidden="true"/>
+                        <polyline points={sparkline} fill="none" stroke={color} strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" vectorEffect="non-scaling-stroke"/>
                       </>}
-                      {readings.length > 0 && <circle cx={readings.length===1 ? 10:290} cy={64-(readings[readings.length-1]-lower)/span*45} r="5" fill={color} className="mp-sparkline-dot"/>}
+                      {readings.length > 0 && <circle cx={readings.length===1 ? 10:290} cy={64-(readings[readings.length-1]-lower)/span*45} r="3.5" fill={color} className="mp-sparkline-dot"/>}
                       {readings.length===0 && <text x="150" y="42" fontSize="18" textAnchor="middle" fill="var(--mp-muted)">Sem histórico</text>}
                     </svg></div>
                   </div>
