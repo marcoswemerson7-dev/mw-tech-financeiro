@@ -175,6 +175,10 @@ export default function Layout() {
     section.items.some(([path]) => loc.pathname === path) || section.items.some(([path]) => path !== "/monitoramento" && activeSidebarPath(loc.pathname, path))
   )?.id;
   const contextSection = sidebarSections.find((section) => section.id === activeSection);
+  const navSection: { title: string; icon: typeof House; items: readonly SidebarItem[] } = contextSection ?? {
+    title: "Navegação", icon: Menu,
+    items: [["/", "Visão geral", House] as const, ...sidebarSections.map((section) => section.items[0])],
+  };
   useEffect(() => {
     if (!activeSection) return;
     setExpandedSections((current) => current[activeSection] ? current : { ...current, [activeSection]: true });
@@ -467,17 +471,17 @@ export default function Layout() {
         <main className="mw-main w-full">
           <div className="mw-container">
             <div className="flex items-start gap-4">
-              {contextSection && <nav aria-label={`Navegação de ${contextSection.title}`} className={`no-print hidden shrink-0 self-start sticky top-32 rounded-xl border border-slate-200 bg-white p-2 text-slate-700 shadow-sm lg:block mw-dark-card ${contextCollapsed ? "w-14" : "w-56"}`}>
+              <nav aria-label={`Navegação de ${navSection.title}`} className={`no-print hidden shrink-0 self-start sticky top-32 rounded-xl border border-slate-200 bg-white p-2 text-slate-700 shadow-sm lg:block mw-dark-card ${contextCollapsed ? "w-14" : "w-56"}`}>
                 <div className="flex items-center gap-2 px-2 pb-2 pt-1">
-                  {!contextCollapsed && <><contextSection.icon size={16} className="shrink-0 text-mw-accent-strong" /><span className="min-w-0 flex-1 truncate text-[11px] font-bold uppercase tracking-[.12em] text-slate-500">{contextSection.title}</span></>}
+                  {!contextCollapsed && <><navSection.icon size={16} className="shrink-0 text-mw-accent-strong" /><span className="min-w-0 flex-1 truncate text-[11px] font-bold uppercase tracking-[.12em] text-slate-500">{navSection.title}</span></>}
                   <button type="button" onClick={() => setContextCollapsed(v => !v)} aria-expanded={!contextCollapsed} aria-label={contextCollapsed ? "Expandir menu do departamento" : "Recolher menu do departamento"} title={contextCollapsed ? "Expandir" : "Recolher"} className="grid size-7 shrink-0 place-items-center rounded-md text-slate-500 hover:bg-slate-100">{contextCollapsed ? <ChevronsRight size={16}/> : <ChevronsLeft size={16}/>}</button>
                 </div>
                 <div className="space-y-0.5 border-t border-slate-100 pt-2">
-                {contextSection.items.map(([to,label,I]) =>
-                  <NavLink key={to} to={to} end={to === "/monitoramento"} title={label} className={({isActive}) => `relative flex min-h-9 items-center gap-2.5 rounded-lg px-2.5 py-2 text-[13px] ${isActive ? "bg-mw-accent-soft font-semibold text-[#7c4527] before:absolute before:inset-y-2 before:-left-2 before:w-[3px] before:rounded-r before:bg-mw-accent" : "font-medium hover:bg-slate-100"}`}><I size={16} className="shrink-0"/>{!contextCollapsed && <span className="truncate">{label}</span>}</NavLink>
+                {navSection.items.map(([to,label,I]) =>
+                  <NavLink key={to} to={to} end={to === "/" || to === "/monitoramento"} title={label} className={({isActive}) => `relative flex min-h-9 items-center gap-2.5 rounded-lg px-2.5 py-2 text-[13px] ${isActive ? "bg-mw-accent-soft font-semibold text-[#7c4527] before:absolute before:inset-y-2 before:-left-2 before:w-[3px] before:rounded-r before:bg-mw-accent" : "font-medium hover:bg-slate-100"}`}><I size={16} className="shrink-0"/>{!contextCollapsed && <span className="truncate">{label}</span>}</NavLink>
                 )}
                 </div>
-              </nav>}
+              </nav>
               <div className="min-w-0 flex-1"><Outlet /></div>
             </div>
             <footer className="no-print mt-6 border-t border-slate-200 py-3 text-center text-xs text-slate-500">MW TECH SISTEMAS LTDA · Gestão empresarial integrada</footer>

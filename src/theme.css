@@ -22,7 +22,7 @@
 
 /* 1. Tokens do Tailwind -------------------------------------------------- */
 @theme {
-  --font-sans: "Plus Jakarta Sans Variable", "Plus Jakarta Sans", "Inter", "Segoe UI", system-ui, -apple-system, sans-serif;
+  --font-sans: "Inter Variable", "Inter", "Segoe UI", system-ui, -apple-system, sans-serif;
   --font-mono: "JetBrains Mono", ui-monospace, "SFMono-Regular", Menlo, monospace;
 
   /* Raios: escala mais contida e consistente em todo o sistema */
@@ -184,7 +184,7 @@ body {
   font-size: var(--mw-text-base);
   font-weight: 450;
   line-height: var(--mw-leading-normal);
-  font-feature-settings: "tnum";
+  font-feature-settings: "tnum", "cv11", "ss01";
   /* Fontes com altura-x grande: o ajuste mantém a densidade em que as telas
      foram desenhadas (evita quebras de linha em filtros e tabelas). */
   font-size-adjust: 0.5;
