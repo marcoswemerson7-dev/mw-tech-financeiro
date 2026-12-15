@@ -562,3 +562,16 @@ html.mw-dark .mw-monitor-mobile .text-rose-800 { color: #fda4af !important; }
 .mw-monitor-panel .mp-system-performance:focus-visible,
 .mw-monitor-panel .mp-performance-selected { transform: none; box-shadow: 0 4px 14px rgba(15,35,60,.08); }
 .mw-monitor-panel .mp-market-chart .recharts-cartesian-axis-tick text { fill: var(--mp-muted); }
+
+/* ===== Movimento suave e com significado no gráfico de latência ===== */
+.mw-monitor-panel .mp-market-chart .mp-live-point-ring {
+  transform-box: fill-box; transform-origin: center; opacity: .45;
+  animation: mp-point-ping 2.4s cubic-bezier(.2,.6,.3,1) infinite !important;
+}
+@keyframes mp-point-ping { 0% { transform: scale(1); opacity: .5; } 80%, 100% { transform: scale(3.2); opacity: 0; } }
+.mw-monitor-panel .mp-live-dot-sm { width: 7px; height: 7px; border-radius: 999px; background: #10b981; animation: mp-pulse 2s infinite; box-shadow: 0 0 0 3px rgba(16,185,129,.2); }
+.mw-monitor-panel .mp-next-track { position: relative; width: 120px; height: 4px; border-radius: 999px; background: var(--mp-border); overflow: hidden; }
+.mw-monitor-panel .mp-next-fill { position: absolute; inset: 0 auto 0 0; border-radius: 999px; background: linear-gradient(90deg, #10b981, #34d399); transition: width 1s linear; }
+@media (prefers-reduced-motion: reduce) {
+  .mw-monitor-panel .mp-market-chart .mp-live-point-ring, .mw-monitor-panel .mp-live-dot-sm { animation: none !important; }
+}

@@ -603,6 +603,13 @@ export default function Monitoring() {
     // real readings arrive. No synthetic latency samples are generated.
     return inRange.length >= 2 ? inRange : history.slice(-Math.min(history.length, 30));
   }, [history, chartRange]);
+  const lastPointIndex = useMemo(() => {
+    const result: Record<string, number> = {};
+    chartHistory.forEach((point, index) => {
+      Object.entries(point).forEach(([key, value]) => { if (typeof value === "number" && key !== "timestamp") result[key] = index; });
+    });
+    return result;
+  }, [chartHistory]);
   const currentLatencyQuality = latencyQuality(summary.average);
   const summaryLatency = latencyStats.average;
   const chartStats = useMemo(() => visibleItems.map((item, index) => {
@@ -747,6 +754,11 @@ export default function Monitoring() {
             <div>
               <h2 className="mp-title text-lg font-semibold">Latência dos sistemas</h2>
               <p className="mp-muted text-xs">Medições reais a cada 60 segundos · {chartHistory.length} leituras na janela selecionada</p>
+              <div className="mp-next-read mt-2 flex items-center gap-2 text-[11px]" aria-live="off">
+                <span className="mp-live-dot-sm" />
+                <span className="mp-muted tabular-nums">Próxima leitura em {nextRefresh}s</span>
+                <span className="mp-next-track"><span className="mp-next-fill" style={{ width: `${Math.max(0, Math.min(100, (1 - nextRefresh / (refreshEveryMs / 1000)) * 100))}%` }} /></span>
+              </div>
             </div>
           </div>
           <div className="mp-latency-controls flex flex-wrap items-center gap-2">
@@ -784,8 +796,15 @@ export default function Monitoring() {
                     <Fragment key={item.key}>
                       <Area type="monotone" dataKey={item.key} name={systemChartLabel(item)}
                         stroke={color} fill={`url(#mw-latency-fill-${item.key.replace(/[^a-zA-Z0-9_-]/g, "-")})`}
-                        strokeWidth={focusedLatencySystem === item.key || isolatedLatencySystem === item.key ? 2.75 : 1.75} strokeOpacity={focusedLatencySystem && focusedLatencySystem !== item.key ? 0.15 : 1} dot={chartHistory.length < 3 ? { r: 2.5, strokeWidth: 0, fill: color } : false} activeDot={{ r: 4, strokeWidth: 2, stroke: "var(--mp-card)" }}
-                        connectNulls={false} isAnimationActive={false} />
+                        strokeWidth={focusedLatencySystem === item.key || isolatedLatencySystem === item.key ? 2.75 : 1.75} strokeOpacity={focusedLatencySystem && focusedLatencySystem !== item.key ? 0.15 : 1} dot={(props: { cx?: number; cy?: number; index?: number; value?: unknown }) => {
+                          const last = lastPointIndex[item.key];
+                          if (props.index !== last || typeof props.cx !== "number" || typeof props.cy !== "number") return <g key={`d-${item.key}-${props.index}`} />;
+                          return <g key={`d-${item.key}-${props.index}`} className="mp-live-point" style={{ color }}>
+                            <circle cx={props.cx} cy={props.cy} r={4} fill={color} className="mp-live-point-ring" />
+                            <circle cx={props.cx} cy={props.cy} r={3.5} fill={color} stroke="var(--mp-card)" strokeWidth={1.5} />
+                          </g>;
+                        }} activeDot={{ r: 4, strokeWidth: 2, stroke: "var(--mp-card)" }}
+                        connectNulls={false} isAnimationActive animationDuration={900} animationEasing="ease-out" />
                     </Fragment>
                   ))}
                 </AreaChart>
