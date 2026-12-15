@@ -271,3 +271,8 @@ html.mw-dark .mw-finance-dashboard .mw-dark-card :is(a,button):focus-visible{out
   html.mw-dark main .sys-status--implantacao { color: #ffd18c !important; }
   html.mw-dark main .sys-status--suspenso { color: #ff92a5 !important; }
 }
+
+html.mw-dark .mw-connect-banner { background: var(--mw-card-2) !important; border-color: var(--mw-border) !important; }
+html.mw-dark .mw-connect-banner b { color: var(--mw-text) !important; }
+html.mw-dark .mw-connect-banner p { color: var(--mw-muted) !important; }
+html.mw-dark .mw-connect-banner a { background: var(--mw-card) !important; color: #7dd3fc !important; border-color: var(--mw-border) !important; }
