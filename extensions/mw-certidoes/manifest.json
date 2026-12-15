@@ -1,0 +1,49 @@
+{
+  "manifest_version": 3,
+  "name": "MW Certidões",
+  "short_name": "MW Certidões",
+  "version": "1.0.0",
+  "description": "Integra o MW TECH CONTROL aos portais oficiais: abre o portal, preenche o CNPJ, você resolve o CAPTCHA e o documento volta à Central de Certidões.",
+  "minimum_chrome_version": "116",
+  "icons": { "16": "icons/icon16.png", "32": "icons/icon32.png", "48": "icons/icon48.png", "128": "icons/icon128.png" },
+  "action": { "default_title": "MW Certidões", "default_popup": "popup.html", "default_icon": { "16": "icons/icon16.png", "32": "icons/icon32.png" } },
+  "background": { "service_worker": "background.js", "type": "module" },
+  "permissions": ["storage"],
+  "optional_permissions": ["debugger"],
+  "content_scripts": [
+    {
+      "matches": ["https://mw-tech-financeiro.vercel.app/*", "https://control.mwtechsistemas.com.br/*", "http://localhost/*"],
+      "js": ["bridge.js"],
+      "run_at": "document_start"
+    },
+    {
+      "matches": [
+        "https://solucoes.receita.fazenda.gov.br/servicos/cnpjreva/*",
+        "https://servicos.receitafederal.gov.br/servico/certidoes/*",
+        "https://cndt-certidao.tst.jus.br/*",
+        "https://consulta-crf.caixa.gov.br/consultacrf/*"
+      ],
+      "js": ["portais.js", "portal.js"],
+      "run_at": "document_idle",
+      "all_frames": true
+    },
+    {
+      "matches": ["https://servicos.receitafederal.gov.br/servico/certidoes/*", "https://cndt-certidao.tst.jus.br/*"],
+      "js": ["captura-main.js"],
+      "run_at": "document_start",
+      "all_frames": true,
+      "world": "MAIN"
+    }
+  ],
+  "web_accessible_resources": [
+    {
+      "resources": ["painel.html", "painel.css", "painel.js", "icons/icon32.png"],
+      "matches": [
+        "https://solucoes.receita.fazenda.gov.br/*",
+        "https://servicos.receitafederal.gov.br/*",
+        "https://cndt-certidao.tst.jus.br/*",
+        "https://consulta-crf.caixa.gov.br/*"
+      ]
+    }
+  ]
+}

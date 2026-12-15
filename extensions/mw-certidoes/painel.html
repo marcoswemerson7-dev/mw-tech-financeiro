@@ -1,0 +1,33 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<title>MW Certidões</title>
+<link rel="stylesheet" href="painel.css">
+</head>
+<body>
+<header>
+  <img src="icons/icon32.png" alt="" width="20" height="20">
+  <strong>MW Certidões</strong>
+  <span id="status" class="pill">…</span>
+  <button id="minimizar" class="icone" title="Minimizar" aria-label="Minimizar">–</button>
+</header>
+<main>
+  <p id="documento" class="titulo"></p>
+  <p id="instrucao" class="instrucao"></p>
+  <button id="imprimir" class="primario" hidden>Enviar impressão oficial</button>
+  <p id="dicaImpressao" class="dica" hidden></p>
+  <label id="soltar" class="soltar" tabindex="0">
+    <input id="arquivo" type="file" accept="application/pdf,.pdf" hidden>
+    <span>Arraste o PDF baixado aqui<br><small>ou clique para selecionar</small></span>
+  </label>
+  <p id="mensagem" class="mensagem" role="status" aria-live="polite"></p>
+</main>
+<footer>
+  <span>O CAPTCHA é resolvido por você.</span>
+  <button id="cancelar" class="link">Cancelar solicitação</button>
+  <button id="fechar" class="link" hidden>Fechar painel</button>
+</footer>
+<script src="painel.js"></script>
+</body>
+</html>

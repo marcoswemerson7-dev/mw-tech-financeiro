@@ -1,16 +1,22 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
-  AlertTriangle, Bot, Building2, Download, ExternalLink, Eye, FileStack, FolderArchive, History, Loader2,
-  PlayCircle, RefreshCw, Search, ShieldCheck, UploadCloud, X,
+  AlertTriangle, Bot, Building2, Download, ExternalLink, Eye, FileStack, FolderArchive, HardDrive, History, Loader2,
+  PlayCircle, Puzzle, RefreshCw, Search, ShieldCheck, Trash2, UploadCloud, X,
 } from "lucide-react";
 import LegacyCertificateFolder from "../components/certidoes/LegacyCertificateFolder";
 import {
   base64ToBytes, daysToExpire, effectiveStatus, emitCertificates, getCompanyArchive, getOverview, getPdfBytes, isValidCnpj,
-  lookupCompany, maskCnpj, persistResult, saveCompany, SetupRequiredError, STATUS_LABEL, uploadManualPdf,
+  lookupCompany, maskCnpj, persistResult, saveCompany, SetupRequiredError, sha256Hex, STATUS_LABEL, uploadManualPdf,
   type CatalogItem, type CertStatus, type Company, type EmitResult, type HistoryEntry, type Overview, type StoredDocument,
 } from "../services/certidoes";
 import { assistedEmit, detectAssistant, type AssistantInfo } from "../services/certidoes-assistente";
 import { buildZip, downloadBlob, fileName, mergePdfs, type PdfEntry } from "../services/certidoes-pdf";
+import {
+  aoEventoDaExtensao, cancelarSolicitacao, confirmarRecebimento, detectarExtensao, EXTENSAO_ATIVA, EXTENSAO_ZIP, solicitarEmissao,
+  type ExtensaoDocumento, type ExtensaoInfo, type ExtensaoStatus,
+} from "../services/certidoes-extensao";
+import { listarDocumentosLocais, marcarArquivado, removerDocumentoLocal, salvarDocumentoLocal, type DocumentoLocal } from "../services/certidoes-local";
+import { cnpjAceito, verificarCnpjNoPdf, type VerificacaoCnpj } from "../services/pdf-cnpj";
 
 const STATUS_CLS: Record<CertStatus, string> = {
   aguardando: "border-slate-200 bg-slate-50 text-slate-600",
@@ -47,7 +53,7 @@ function readRecent(): RecentCompany[] {
 }
 
 type Live = Record<string, EmitResult & { pendingArchive?: boolean }>;
-type ViewerDoc = { nome: string; orgao: string; cnpj: string; emissao: string; situacao: CertStatus; sha256: string; codigo: string; pendente?: boolean };
+type ViewerDoc = { nome: string; orgao: string; cnpj: string; emissao: string; situacao: CertStatus; sha256: string; codigo: string; pendente?: boolean; local?: boolean };
 type Viewer = { url: string; name: string; doc: ViewerDoc } | null;
 
 function StatusPill({ status, assisted = false }: { status: CertStatus; assisted?: boolean }) {
@@ -105,6 +111,18 @@ export default function Certificates() {
   const [showHistory, setShowHistory] = useState(false);
   const [showLegacy, setShowLegacy] = useState(false);
   const [assistant, setAssistant] = useState<AssistantInfo | null>(null);
+  const [extensao, setExtensao] = useState<ExtensaoInfo | null>(null);
+  /** Solicitações da extensão, uma por documento pedido (controle individual). */
+  const [solicitacoes, setSolicitacoes] = useState<Record<string, ExtensaoStatus>>({});
+  /** Documentos recebidos guardados neste navegador (visualização/download mesmo sem Supabase). */
+  const [locais, setLocais] = useState<DocumentoLocal[]>([]);
+  const [captura, setCaptura] = useState<{ localId: string; verificacao: VerificacaoCnpj; fonte: string } | null>(null);
+  /** Documento recebido para um CNPJ que não está aberto na tela. */
+  const [recebidoFora, setRecebidoFora] = useState<{ cnpj: string; nome: string } | null>(null);
+  const cnpjRef = useRef("");
+  const catalogRef = useRef<CatalogItem[]>([]);
+  cnpjRef.current = cnpj;
+  catalogRef.current = catalog;
   /** PDFs recebidos nesta sessão (disponíveis mesmo se o arquivamento falhar). */
   const livePdfs = useRef(new Map<string, Uint8Array>());
   const pdfCache = useRef(new Map<string, Uint8Array>());
@@ -124,12 +142,120 @@ export default function Certificates() {
   }, []);
   useEffect(() => () => { if (viewer) URL.revokeObjectURL(viewer.url); }, [viewer]);
 
-  const reloadArchive = useCallback(async (digits: string) => {
+  // ---------- Extensão MW Certidões ----------
+  const recarregarLocais = useCallback(async (digits: string) => {
+    try { const rows = await listarDocumentosLocais(digits); if (cnpjRef.current === digits) setLocais(rows); return rows; }
+    catch { return []; }
+  }, []);
+
+  const receberDaExtensao = useCallback(async (d: ExtensaoDocumento) => {
+    const item = catalogRef.current.find((c) => c.id === d.tipo);
+    const nome = item?.nome || d.nome;
+    const atual = cnpjRef.current === d.cnpj;
+    const recusar = async (motivo: string) => {
+      await confirmarRecebimento(d.requestId, motivo).catch(() => undefined);
+      if (atual) setLive((cur) => ({ ...cur, [d.tipo]: { tipo: d.tipo, status: "intervencao", detalhe: `Documento recusado: ${motivo}` } }));
+      setError(`${nome}: documento recusado — ${motivo}`);
+    };
+    const bytes = base64ToBytes(d.pdf);
+    if (String.fromCharCode(...bytes.subarray(0, 5)) !== "%PDF-") return recusar("o arquivo recebido não é um PDF.");
+    const sha = await sha256Hex(bytes);
+    if (sha !== d.sha256) return recusar("o hash SHA-256 não confere com o capturado no portal.");
+    let verificacao = await verificarCnpjNoPdf(bytes, d.cnpj);
+    if (verificacao.resultado === "divergente") return recusar(verificacao.detalhe);
+    if (!cnpjAceito(verificacao) && d.verificacaoPagina) {
+      verificacao = { resultado: "confirmado", detalhe: "Título do documento e CNPJ conferidos na página oficial no momento da captura.", encontrados: [] };
+    }
+    const local: DocumentoLocal = {
+      id: d.requestId, requestId: d.requestId, cnpj: d.cnpj, tipo: d.tipo, nome, pdf: new Blob([bytes as BlobPart], { type: "application/pdf" }),
+      sha256: sha, tamanho: bytes.length, fonte: d.fonte, metodo: d.metodo, recebidoEm: new Date(d.capturadoEm || Date.now()).toISOString(),
+      verificacao: { resultado: verificacao.resultado, detalhe: verificacao.detalhe }, arquivado: false,
+    };
+    try { await salvarDocumentoLocal(local); }
+    catch (e) {
+      // Sem cópia local, a extensão mantém o documento e reenviará depois.
+      setError(`${nome}: não foi possível guardar o documento neste navegador (${errMsg(e, "erro")}). A extensão manterá a cópia.`);
+      return;
+    }
+    await confirmarRecebimento(d.requestId).catch(() => undefined);
+    if (atual) {
+      livePdfs.current.set(d.tipo, bytes);
+      setLive((cur) => ({ ...cur, [d.tipo]: { tipo: d.tipo, status: "emitida", sha256: sha, emissao: local.recebidoEm, detalhe: `Recebido pela extensão (${d.fonte}). ${verificacao.detalhe}`, pendingArchive: true } }));
+      void recarregarLocais(d.cnpj);
+      if (item) { setCaptura({ localId: local.id, verificacao, fonte: d.fonte }); setUploadFor(item); }
+    } else {
+      setRecebidoFora({ cnpj: d.cnpj, nome });
+    }
+  }, [recarregarLocais]);
+
+  useEffect(() => {
+    let ativo = true;
+    const detectar = async () => {
+      const info = await detectarExtensao();
+      if (!ativo) return;
+      setExtensao(info);
+      if (info) setSolicitacoes((cur) => ({ ...cur, ...Object.fromEntries(info.solicitacoes.map((r) => [r.requestId, r])) }));
+    };
+    const parar = aoEventoDaExtensao((ev) => {
+      if (ev.evento === "pronta") { void detectar(); return; }
+      if (ev.evento === "documento") { void receberDaExtensao(ev.dados); return; }
+      const r = ev.dados;
+      setSolicitacoes((cur) => ({ ...cur, [r.requestId]: r }));
+      if (r.cnpj !== cnpjRef.current) return;
+      if (r.status === "aberta" || r.status === "cnpj_preenchido" || r.status === "documento_capturado") {
+        setLive((cur) => ({ ...cur, [r.tipo]: { tipo: r.tipo, status: "consultando", detalhe: r.detalhe } }));
+      } else if (r.status === "cancelada" || r.status === "expirada" || r.status === "erro") {
+        setLive((cur) => cur[r.tipo]?.status === "consultando" ? { ...cur, [r.tipo]: { tipo: r.tipo, status: "intervencao", detalhe: r.detalhe } } : cur);
+      }
+    });
+    void detectar();
+    const timer = window.setInterval(() => { void detectar(); }, 10000);
+    window.addEventListener("focus", detectar);
+    return () => { ativo = false; parar(); window.clearInterval(timer); window.removeEventListener("focus", detectar); };
+  }, [receberDaExtensao]);
+
+  const runExtensao = async (item: CatalogItem) => {
+    setError("");
+    try {
+      const r = await solicitarEmissao(item.id, cnpj);
+      setSolicitacoes((cur) => ({ ...cur, [r.requestId]: r }));
+      setLive((cur) => ({ ...cur, [item.id]: { tipo: item.id, status: "consultando", detalhe: r.detalhe } }));
+    } catch (e) { setError(errMsg(e, "Não foi possível abrir o portal pela extensão.")); }
+  };
+
+  const cancelarExtensao = async (r: ExtensaoStatus) => {
+    try {
+      const atualizado = await cancelarSolicitacao(r.requestId);
+      setSolicitacoes((cur) => ({ ...cur, [r.requestId]: atualizado }));
+      setLive((cur) => { const next = { ...cur }; if (next[r.tipo]?.status === "consultando") delete next[r.tipo]; return next; });
+    } catch (e) { setError(errMsg(e, "Falha ao cancelar a solicitação.")); }
+  };
+
+  const viewLocal = async (d: DocumentoLocal) => {
+    const item = catalog.find((c) => c.id === d.tipo);
+    await openViewer(new Uint8Array(await d.pdf.arrayBuffer()), { nome: d.nome, orgao: item?.orgao || "", cnpj: d.cnpj, emissao: d.recebidoEm, situacao: "emitida", sha256: d.sha256, codigo: "", pendente: !d.arquivado, local: true });
+  };
+  const arquivarLocal = async (d: DocumentoLocal) => {
+    const item = catalog.find((c) => c.id === d.tipo);
+    if (!item) return;
+    livePdfs.current.set(d.tipo, new Uint8Array(await d.pdf.arrayBuffer()));
+    setCaptura({ localId: d.id, verificacao: { resultado: d.verificacao.resultado as VerificacaoCnpj["resultado"], detalhe: d.verificacao.detalhe, encontrados: [] }, fonte: d.fonte });
+    setUploadFor(item);
+  };
+  const removerLocal = async (d: DocumentoLocal) => {
+    if (!window.confirm(d.arquivado ? "Remover a cópia deste navegador? O documento continua arquivado no Supabase." : "Este documento ainda não foi arquivado no Supabase. Remover a cópia deste navegador mesmo assim?")) return;
+    await removerDocumentoLocal(d.id).catch(() => undefined);
+    void recarregarLocais(d.cnpj);
+  };
+
+  const reloadArchive = useCallback(async (digits: string): Promise<StoredDocument[] | null> => {
     try {
       const archive = await getCompanyArchive(digits);
       setDocs(archive.documents); setHistory(archive.history); setArchiveWarning("");
+      return archive.documents;
     } catch (e) {
-      setArchiveWarning(e instanceof SetupRequiredError ? e.message + " Os PDFs recebidos continuam disponíveis nesta tela." : errMsg(e, "Falha ao carregar o arquivo."));
+      setArchiveWarning(e instanceof SetupRequiredError ? e.message + " Os PDFs recebidos continuam disponíveis nesta tela e na lista “Recebidos neste navegador”." : errMsg(e, "Falha ao carregar o arquivo."));
+      return null;
     }
   }, []);
 
@@ -137,7 +263,7 @@ export default function Certificates() {
     const digits = value.replace(/\D/g, "");
     if (loading || emittingAll || bulkBusy || Object.values(live).some((x) => x.status === "consultando")) return;
     if (!isValidCnpj(digits)) { setInputError("Informe um CNPJ válido."); return; }
-    setInputError(""); setError(""); setNotice(""); setLoading(true); setLive({}); setDocs([]); setHistory([]);
+    setInputError(""); setError(""); setNotice(""); setLoading(true); setLive({}); setDocs([]); setHistory([]); setLocais([]);
     livePdfs.current.clear();
     setCnpj(digits); setCnpjInput(maskCnpj(digits));
     try {
@@ -153,7 +279,20 @@ export default function Certificates() {
         try { localStorage.setItem(RECENT_KEY, JSON.stringify(updated)); } catch { /* mantém a lista na sessão */ }
         void saveCompany(found).catch(() => undefined);
       }
-      await reloadArchive(digits);
+      const remotos = await reloadArchive(digits);
+      // Documentos recebidos neste navegador: os ainda não arquivados (ou com o Supabase fora do ar) ficam visíveis na tabela.
+      const recebidos = await recarregarLocais(digits);
+      const vistos = new Set<string>();
+      const restaurados: Live = {};
+      for (const d of recebidos) {
+        if (vistos.has(d.tipo)) continue;
+        vistos.add(d.tipo);
+        const remoto = remotos?.find((r) => r.tipo === d.tipo);
+        if (remotos && d.arquivado && remoto?.arquivo_id) continue;
+        livePdfs.current.set(d.tipo, new Uint8Array(await d.pdf.arrayBuffer()));
+        restaurados[d.tipo] = { tipo: d.tipo, status: "emitida", sha256: d.sha256, emissao: d.recebidoEm, detalhe: `Cópia guardada neste navegador (${d.fonte}).`, pendingArchive: !d.arquivado };
+      }
+      if (Object.keys(restaurados).length) setLive((cur) => ({ ...restaurados, ...cur }));
     } catch (e) {
       setError(errMsg(e, "Não foi possível consultar o CNPJ."));
       setCompany(null); setCatalog([]);
@@ -364,11 +503,33 @@ export default function Certificates() {
           <h1 className="mt-1 text-3xl font-black tracking-tight text-[#07182d]">Central de Certidões</h1>
           <p className="mt-1 max-w-3xl text-sm leading-6 text-slate-600">Informe o CNPJ: o sistema identifica a empresa, seleciona os emissores e emite automaticamente o que os órgãos permitem. Certidões integradas são verificadas todos os dias; as demais ficam sinalizadas para emissão assistida.</p>
         </div>
-        <span className={`inline-flex items-center gap-1.5 self-start rounded-full border px-3 py-1 text-[11px] font-bold ${assistant ? "border-emerald-200 bg-emerald-50 text-emerald-700" : "border-slate-200 bg-white text-slate-500"}`} title="Assistente local para portais com CAPTCHA (scripts/assistente-certidoes.mjs)">
-          <Bot size={13} />{assistant ? `Assistente de emissão conectado (v${assistant.version})` : "Assistente de emissão não detectado"}
-        </span>
+        <div className="flex flex-col items-start gap-1.5 lg:items-end">
+          <span data-testid="extensao-status" className={`inline-flex items-center gap-1.5 rounded-full border px-3 py-1 text-[11px] font-bold ${extensao ? "border-emerald-200 bg-emerald-50 text-emerald-700" : "border-slate-200 bg-white text-slate-500"}`} title="Extensão Chrome MW Certidões (extensions/mw-certidoes)">
+            <Puzzle size={13} />{extensao ? `Extensão MW Certidões conectada (v${extensao.versao})` : "Extensão MW Certidões não detectada"}
+          </span>
+          {assistant && (
+            <span className="inline-flex items-center gap-1.5 rounded-full border border-emerald-200 bg-emerald-50 px-3 py-1 text-[11px] font-bold text-emerald-700" title="Assistente local para portais com CAPTCHA (scripts/assistente-certidoes.mjs)">
+              <Bot size={13} />Assistente local conectado (v{assistant.version})
+            </span>
+          )}
+        </div>
       </header>
-      <div className="rounded-xl border border-slate-200 bg-white px-4 py-3 text-xs text-slate-600">Certidões ainda não emitidas, vencidas ou indisponíveis não comprovam irregularidade fiscal. {assistant ? "Emissão assistida disponível nos portais suportados: resolva a verificação humana e confira o PDF recebido." : "Para preencher o CNPJ e capturar PDFs automaticamente nos portais suportados, inicie o assistente local (npm run certidoes:assistente). A conexão será detectada automaticamente."}</div>
+      <div className="rounded-xl border border-slate-200 bg-white px-4 py-3 text-xs text-slate-600">
+        Certidões ainda não emitidas, vencidas ou indisponíveis não comprovam irregularidade fiscal.{" "}
+        {extensao
+          ? "Com a extensão, o portal oficial abre com o CNPJ preenchido: você resolve o CAPTCHA, emite, e o documento volta para esta tela com o CNPJ conferido."
+          : <>Para emitir Cartão CNPJ, Certidão Federal, CNDT e CRF FGTS no seu Chrome e receber o documento aqui, instale a extensão MW Certidões: <a href={EXTENSAO_ZIP} download className="font-bold text-blue-700 hover:underline">baixe o pacote</a>, descompacte, abra <span className="font-mono">chrome://extensions</span>, ative o Modo do desenvolvedor e clique em “Carregar sem compactação”.</>}
+      </div>
+
+      {recebidoFora && recebidoFora.cnpj !== cnpj && (
+        <div role="status" className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-emerald-200 bg-emerald-50 px-4 py-3 text-sm font-semibold text-emerald-800">
+          <span>{recebidoFora.nome} do CNPJ {maskCnpj(recebidoFora.cnpj)} recebido pela extensão e guardado neste navegador.</span>
+          <span className="flex gap-2">
+            <button type="button" disabled={switchingBlocked} onClick={() => { const alvo = recebidoFora.cnpj; setRecebidoFora(null); void consult(alvo); }} className="rounded-lg bg-emerald-700 px-3 py-1.5 text-xs font-black text-white disabled:opacity-50">Abrir empresa</button>
+            <button type="button" onClick={() => setRecebidoFora(null)} className="grid size-7 place-items-center rounded-lg hover:bg-emerald-100" aria-label="Dispensar aviso"><X size={14} /></button>
+          </span>
+        </div>
+      )}
 
       {overview.documents.length > 0 && (
         <section aria-label="Painel de regularidade" className="grid gap-2 sm:grid-cols-3 xl:grid-cols-5">
@@ -465,7 +626,9 @@ export default function Certificates() {
                   const check = doc?.ultima_consulta ? `Última consulta ${dateTimeBR(doc.ultima_consulta)}${doc.proxima_verificacao ? ` · próxima verificação ${dateBR(doc.proxima_verificacao)}` : ""}` : "";
                   const busy = status === "consultando";
                   const canAuto = item.modo === "automatico";
-                  const canAssist = !canAuto && Boolean(assistant?.portais.includes(item.id));
+                  const canExt = !canAuto && Boolean(extensao?.portais.includes(item.id));
+                  const canAssist = !canAuto && !canExt && Boolean(assistant?.portais.includes(item.id));
+                  const extAtiva = Object.values(solicitacoes).find((r) => r.tipo === item.id && r.cnpj === cnpj && EXTENSAO_ATIVA.includes(r.status));
                   return (
                     <tr key={item.id} className="align-top hover:bg-slate-50/60">
                       <td className="max-w-[360px] px-4 py-2.5">
@@ -486,15 +649,18 @@ export default function Certificates() {
                           ? <>{dateBR(doc.validade)}{days !== null && <span className={`block text-[10px] ${days < 0 ? "text-rose-600" : days <= 30 ? "text-amber-700" : "text-slate-400"}`}>{days < 0 ? `vencida há ${-days}d` : `${days} dia(s)`}</span>}</>
                           : emissao ? <span className="text-slate-400" title="Documento sem validade oficial: reconsulta periódica">Sem validade oficial</span> : "—"}
                       </td>
-                      <td className="px-3 py-2.5"><StatusPill status={status} assisted={canAssist} /></td>
+                      <td className="px-3 py-2.5"><StatusPill status={status} assisted={canAssist || canExt} /></td>
                       <td className="px-4 py-2.5">
                         <div className="flex justify-end gap-1.5">
                           {canAuto && <button type="button" disabled={busy || emittingAll} onClick={() => void runEmit([item.id])} className="inline-flex h-8 items-center gap-1 rounded-lg border border-slate-200 px-2.5 text-xs font-bold text-[#102a43] hover:bg-slate-50 disabled:opacity-50"><PlayCircle size={13} />Emitir</button>}
+                          {canExt && (extAtiva
+                            ? <button type="button" onClick={() => void cancelarExtensao(extAtiva)} title="Cancelar esta solicitação na extensão" className="inline-flex h-8 items-center gap-1 rounded-lg border border-rose-200 bg-rose-50 px-2.5 text-xs font-bold text-rose-700 hover:bg-rose-100"><X size={13} />Cancelar</button>
+                            : <button type="button" disabled={busy} onClick={() => void runExtensao(item)} title="Abre o portal oficial no seu Chrome com o CNPJ preenchido. Você resolve o CAPTCHA e o documento volta para cá." className="inline-flex h-8 items-center gap-1 whitespace-nowrap rounded-lg border border-emerald-200 bg-emerald-50 px-2.5 text-xs font-bold text-emerald-800 hover:bg-emerald-100 disabled:opacity-50"><Puzzle size={13} />Emitir com a extensão</button>)}
                           {canAssist && <button type="button" disabled={busy} onClick={() => void runAssisted(item)} title="Abre o portal no seu computador, preenche o CNPJ e captura o PDF após você resolver o CAPTCHA" className="inline-flex h-8 items-center gap-1 rounded-lg border border-emerald-200 bg-emerald-50 px-2.5 text-xs font-bold text-emerald-800 hover:bg-emerald-100 disabled:opacity-50"><Bot size={13} />Emitir assistido</button>}
-                          {!canAuto && !canAssist && item.urlManual && <a href={item.urlManual} target="_blank" rel="noopener noreferrer" title="Emitir manualmente no portal oficial" className="inline-flex h-8 items-center gap-1 rounded-lg border border-slate-200 px-2.5 text-xs font-bold text-[#102a43] hover:bg-slate-50"><ExternalLink size={13} />Emitir manualmente</a>}
+                          {!canAuto && !canAssist && !canExt && item.urlManual && <a href={item.urlManual} target="_blank" rel="noopener noreferrer" title="Emitir manualmente no portal oficial" className="inline-flex h-8 items-center gap-1 rounded-lg border border-slate-200 px-2.5 text-xs font-bold text-[#102a43] hover:bg-slate-50"><ExternalLink size={13} />Emitir manualmente</a>}
                           <button type="button" disabled={!hasPdf(item)} onClick={() => void viewRow(item)} title="Visualizar" aria-label={`Visualizar ${item.nome}`} className="grid size-8 place-items-center rounded-lg border border-slate-200 text-slate-700 hover:bg-slate-50 disabled:opacity-30"><Eye size={14} /></button>
                           <button type="button" disabled={!hasPdf(item)} onClick={() => void downloadRow(item)} title="Download" aria-label={`Baixar ${item.nome}`} className="grid size-8 place-items-center rounded-lg border border-slate-200 text-slate-700 hover:bg-slate-50 disabled:opacity-30"><Download size={14} /></button>
-                          {!canAuto && <button type="button" onClick={() => setUploadFor(item)} title="Enviar PDF oficial" aria-label={`Enviar PDF de ${item.nome}`} className="grid size-8 place-items-center rounded-lg border border-slate-200 text-[#c99125] hover:bg-amber-50"><UploadCloud size={14} /></button>}
+                          {!canAuto && <button type="button" onClick={() => { const l = locais.find((d) => d.tipo === item.id && !d.arquivado); if (l) void arquivarLocal(l); else { setCaptura(null); setUploadFor(item); } }} title="Enviar PDF oficial" aria-label={`Enviar PDF de ${item.nome}`} className="grid size-8 place-items-center rounded-lg border border-slate-200 text-[#c99125] hover:bg-amber-50"><UploadCloud size={14} /></button>}
                         </div>
                       </td>
                     </tr>
@@ -507,6 +673,33 @@ export default function Certificates() {
             <ShieldCheck size={12} className="mr-1 inline" />Uma certidão só aparece como emitida com o PDF oficial recebido do órgão. Os arquivos ficam privados, separados por CNPJ, com SHA-256 e histórico permanente; versões anteriores são preservadas.
             {company?.fonte && <> Dados cadastrais: {company.fonte}.</>}
           </p>
+        </section>
+      )}
+
+      {cnpj && !loading && locais.length > 0 && (
+        <section data-testid="recebidos-locais" className="overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-sm">
+          <div className="border-b border-slate-100 p-4">
+            <h2 className="flex items-center gap-2 text-base font-black text-[#07182d]"><HardDrive size={17} />Recebidos neste navegador <span className="text-xs font-semibold text-slate-500">({locais.length})</span></h2>
+            <p className="mt-1 text-xs text-slate-500">Cópias dos documentos recebidos pela extensão, guardadas neste computador. Continuam disponíveis para visualizar e baixar mesmo com o arquivo no Supabase fora do ar.</p>
+          </div>
+          <ul className="divide-y divide-slate-100">
+            {locais.map((d) => (
+              <li key={d.id} className="flex flex-wrap items-center gap-3 px-4 py-3 text-sm">
+                <div className="min-w-0 flex-1">
+                  <p className="font-bold text-[#07182d]">{catalog.find((c) => c.id === d.tipo)?.nome || d.nome}</p>
+                  <p className="text-[11px] text-slate-500">{dateTimeBR(d.recebidoEm)} · {Math.round(d.tamanho / 1024)} KB · {d.fonte} · SHA-256 <span className="font-mono">{d.sha256.slice(0, 12)}…</span></p>
+                  <p className={`text-[11px] font-semibold ${d.verificacao.resultado === "confirmado" || d.verificacao.resultado === "raiz" ? "text-emerald-700" : "text-amber-700"}`}>{d.verificacao.detalhe}</p>
+                </div>
+                <span className={`rounded-full px-2 py-0.5 text-[11px] font-black ${d.arquivado ? "bg-emerald-50 text-emerald-700" : "bg-amber-50 text-amber-800"}`}>{d.arquivado ? "Arquivado no Supabase" : "Arquivamento pendente"}</span>
+                <div className="flex gap-1.5">
+                  <button type="button" onClick={() => void viewLocal(d)} title="Visualizar" aria-label={`Visualizar cópia local de ${d.nome}`} className="grid size-8 place-items-center rounded-lg border border-slate-200 text-slate-700 hover:bg-slate-50"><Eye size={14} /></button>
+                  <button type="button" onClick={() => downloadBlob(d.pdf, fileName(d.cnpj, d.nome, d.recebidoEm))} title="Download" aria-label={`Baixar cópia local de ${d.nome}`} className="grid size-8 place-items-center rounded-lg border border-slate-200 text-slate-700 hover:bg-slate-50"><Download size={14} /></button>
+                  {!d.arquivado && <button type="button" onClick={() => void arquivarLocal(d)} className="inline-flex h-8 items-center gap-1 rounded-lg border border-slate-200 px-2.5 text-xs font-bold text-[#102a43] hover:bg-slate-50"><UploadCloud size={13} />Arquivar</button>}
+                  <button type="button" onClick={() => void removerLocal(d)} title="Remover cópia deste navegador" aria-label={`Remover cópia local de ${d.nome}`} className="grid size-8 place-items-center rounded-lg border border-slate-200 text-rose-600 hover:bg-rose-50"><Trash2 size={14} /></button>
+                </div>
+              </li>
+            ))}
+          </ul>
         </section>
       )}
 
@@ -536,7 +729,7 @@ export default function Certificates() {
               <div className="min-w-0">
                 <p className="truncate font-black text-[#07182d]">{viewer.doc.nome}</p>
                 <p className="truncate text-[11px] text-slate-500">{viewer.doc.orgao} · emissão {dateTimeBR(viewer.doc.emissao)} · {STATUS_LABEL[viewer.doc.situacao]}{viewer.doc.sha256 && <> · SHA-256 <span className="font-mono">{viewer.doc.sha256.slice(0, 16)}…</span></>}{viewer.doc.codigo && ` · código ${viewer.doc.codigo}`}</p>
-                {viewer.doc.pendente && <p className="text-[11px] font-bold text-amber-700">PDF recebido do órgão — arquivamento pendente.</p>}
+                {viewer.doc.pendente && <p className="text-[11px] font-bold text-amber-700">PDF recebido do órgão — arquivamento pendente{viewer.doc.local ? " (cópia guardada neste navegador)" : ""}.</p>}
               </div>
               <div className="flex gap-2">
                 <a href={viewer.url} download={viewer.name} className="inline-flex h-9 items-center gap-1.5 rounded-lg border border-slate-200 px-3 text-xs font-bold"><Download size={14} />Download</a>
@@ -550,10 +743,12 @@ export default function Certificates() {
 
       {uploadFor && cnpj && (
         <UploadModal item={uploadFor} company={{ cnpj, razaoSocial: company?.razaoSocial || "" }} captured={livePdfs.current.get(uploadFor.id)}
-          onClose={() => setUploadFor(null)}
+          captura={captura}
+          onClose={() => { setUploadFor(null); setCaptura(null); }}
           onSaved={async () => {
             const tipo = uploadFor.id;
-            setUploadFor(null);
+            if (captura) { await marcarArquivado(captura.localId).catch(() => undefined); void recarregarLocais(cnpj); }
+            setUploadFor(null); setCaptura(null);
             setLive((cur) => { const next = { ...cur }; delete next[tipo]; return next; });
             livePdfs.current.delete(tipo);
             await reloadArchive(cnpj); void refreshOverview();
@@ -594,41 +789,92 @@ export default function Certificates() {
   );
 }
 
-function UploadModal({ item, company, captured, onClose, onSaved }: {
-  item: CatalogItem; company: { cnpj: string; razaoSocial: string }; captured?: Uint8Array; onClose: () => void; onSaved: () => void | Promise<void>;
+function UploadModal({ item, company, captured, captura, onClose, onSaved }: {
+  item: CatalogItem; company: { cnpj: string; razaoSocial: string }; captured?: Uint8Array;
+  captura?: { localId: string; verificacao: VerificacaoCnpj; fonte: string } | null;
+  onClose: () => void; onSaved: () => void | Promise<void>;
 }) {
   const [file, setFile] = useState<File | null>(null);
-  const [situacao, setSituacao] = useState<CertStatus>("negativa");
+  const [situacao, setSituacao] = useState<CertStatus>(item.id === "cartao_cnpj" ? "emitida" : "negativa");
   const [emissao, setEmissao] = useState(() => new Date().toISOString().slice(0, 10));
   const [validade, setValidade] = useState(() => item.validadeDias ? new Date(Date.now() + item.validadeDias * 86400000).toISOString().slice(0, 10) : "");
   const [codigo, setCodigo] = useState("");
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
+  const [verificacao, setVerificacao] = useState<VerificacaoCnpj | null>(captura?.verificacao || null);
+  const [verificando, setVerificando] = useState(() => !captura && Boolean(captured));
+  const [confirmo, setConfirmo] = useState(false);
+  const [arrastando, setArrastando] = useState(false);
+
+  // Sem captura da extensão, confere o CNPJ do PDF capturado pelo assistente local.
+  useEffect(() => {
+    if (captura || !captured) return;
+    let ativo = true;
+    void verificarCnpjNoPdf(captured, company.cnpj).then((v) => { if (ativo) { setVerificacao(v); setVerificando(false); } });
+    return () => { ativo = false; };
+  }, [captura, captured, company.cnpj]);
+
+  const escolher = async (f: File | null | undefined) => {
+    setFile(f || null); setVerificacao(null); setConfirmo(false); setError("");
+    if (!f) return;
+    const bytes = new Uint8Array(await f.arrayBuffer());
+    if (String.fromCharCode(...bytes.subarray(0, 5)) !== "%PDF-") { setError("Selecione a certidão em PDF."); return; }
+    setVerificando(true);
+    setVerificacao(await verificarCnpjNoPdf(bytes, company.cnpj));
+    setVerificando(false);
+  };
+
+  const aceito = verificacao ? cnpjAceito(verificacao) : false;
+  const divergente = verificacao?.resultado === "divergente";
+  const precisaConfirmar = Boolean(verificacao) && !aceito && !divergente;
 
   const submit = async (e: React.FormEvent) => {
     e.preventDefault();
     const source: Blob | null = file || (captured ? new Blob([captured as BlobPart], { type: "application/pdf" }) : null);
     if (!source) { setError("Selecione o PDF oficial."); return; }
+    if (verificando) { setError("Aguarde a conferência do CNPJ no documento."); return; }
+    if (divergente) { setError("Este PDF é de outro CNPJ e não pode ser arquivado nesta empresa."); return; }
+    if (precisaConfirmar && !confirmo) { setError("Confirme que conferiu o CNPJ no documento."); return; }
     setBusy(true); setError("");
     try {
-      await uploadManualPdf({ company, item, file: source, situacao, emissao, validade, codigoAutenticidade: codigo.trim(), origem: !file && captured ? "assistida" : "manual" });
+      const viaExtensao = !file && captura;
+      await uploadManualPdf({
+        company, item, file: source, situacao, emissao, validade, codigoAutenticidade: codigo.trim(), origem: !file && captured ? "assistida" : "manual",
+        detalhe: viaExtensao ? `PDF recebido pela extensão MW Certidões — ${captura.fonte}. ${verificacao?.detalhe || ""}`.trim() : undefined,
+      });
       await onSaved();
-    } catch (err) { setError(errMsg(err, "Falha ao arquivar o PDF.")); } finally { setBusy(false); }
+    } catch (err) {
+      setError(errMsg(err, "Falha ao arquivar o PDF.") + (captura && !file ? " O documento continua guardado neste navegador e pode ser arquivado depois." : ""));
+    } finally { setBusy(false); }
   };
 
   return (
     <div className="fixed inset-0 z-[96] grid place-items-center bg-slate-950/60 p-4" role="dialog" aria-modal="true" aria-label="Arquivar PDF oficial">
       <form onSubmit={submit} className="w-full max-w-lg space-y-4 rounded-2xl bg-white p-6 shadow-2xl">
         <div className="flex items-start justify-between gap-3">
-          <div><h3 className="text-lg font-black text-[#07182d]">{captured ? "Arquivar PDF capturado" : "Enviar PDF oficial"}</h3><p className="text-xs text-slate-500">{item.nome} · {item.orgao}</p></div>
+          <div><h3 className="text-lg font-black text-[#07182d]">{captured ? "Arquivar documento recebido" : "Enviar PDF oficial"}</h3><p className="text-xs text-slate-500">{item.nome} · {item.orgao} · CNPJ {maskCnpj(company.cnpj)}</p></div>
           <button type="button" onClick={onClose} className="grid size-8 place-items-center rounded-lg hover:bg-slate-100" aria-label="Fechar"><X size={16} /></button>
         </div>
         {captured
-          ? <p className="rounded-lg bg-emerald-50 p-2 text-xs font-semibold text-emerald-800">PDF oficial capturado pelo assistente ({Math.round(captured.length / 1024)} KB). Confira situação e validade impressas no documento.</p>
+          ? <p className="rounded-lg bg-emerald-50 p-2 text-xs font-semibold text-emerald-800">{captura ? `Documento recebido pela extensão MW Certidões (${captura.fonte}, ${Math.round(captured.length / 1024)} KB) e já guardado neste navegador.` : `PDF oficial capturado pelo assistente (${Math.round(captured.length / 1024)} KB).`} Confira situação e validade impressas no documento.</p>
           : item.urlManual && <a href={item.urlManual} target="_blank" rel="noopener noreferrer" className="inline-flex items-center gap-1 text-xs font-bold text-blue-700 hover:underline"><ExternalLink size={12} />Abrir portal oficial para emitir</a>}
         {!captured && (
-          <label className="block text-sm font-bold text-slate-600">PDF
-            <input type="file" accept="application/pdf,.pdf" onChange={(e) => setFile(e.target.files?.[0] || null)} className="mt-1 block w-full text-xs" required />
+          <label onDragOver={(e) => { e.preventDefault(); setArrastando(true); }} onDragLeave={() => setArrastando(false)}
+            onDrop={(e) => { e.preventDefault(); setArrastando(false); void escolher(e.dataTransfer.files?.[0]); }}
+            className={`block rounded-xl border-2 border-dashed p-3 text-sm font-bold text-slate-600 ${arrastando ? "border-emerald-500 bg-emerald-50" : "border-slate-200"}`}>
+            PDF — arraste o arquivo baixado do portal ou selecione
+            <input type="file" accept="application/pdf,.pdf" onChange={(e) => void escolher(e.target.files?.[0])} className="mt-1 block w-full text-xs" required={!file} />
+          </label>
+        )}
+        {(verificando || verificacao) && (
+          <p data-testid="verificacao-cnpj" className={`rounded-lg p-2 text-xs font-semibold ${verificando ? "bg-slate-50 text-slate-600" : aceito ? "bg-emerald-50 text-emerald-800" : divergente ? "bg-rose-50 text-rose-700" : "bg-amber-50 text-amber-800"}`}>
+            {verificando ? "Conferindo o CNPJ no documento..." : verificacao?.detalhe}
+          </p>
+        )}
+        {precisaConfirmar && (
+          <label className="flex items-start gap-2 text-xs font-semibold text-slate-700">
+            <input type="checkbox" checked={confirmo} onChange={(e) => setConfirmo(e.target.checked)} className="mt-0.5" />
+            Conferi visualmente: o documento é do CNPJ {maskCnpj(company.cnpj)}.
           </label>
         )}
         <div className="grid gap-3 sm:grid-cols-2">
@@ -647,8 +893,8 @@ function UploadModal({ item, company, captured, onClose, onSaved }: {
         <p className="text-[11px] text-slate-500">{item.validadeDias ? `Validade usual: ${item.validadeDias} dias. Confira a data impressa na certidão.` : "Sem validade oficial conhecida: deixe em branco e o sistema lembrará de reconsultar periodicamente."}</p>
         {error && <p role="alert" className="text-sm font-semibold text-rose-700">{error}</p>}
         <div className="flex justify-end gap-2">
-          <button type="button" onClick={onClose} className="rounded-xl border border-slate-200 px-4 py-2 text-sm font-bold text-slate-600">Cancelar</button>
-          <button type="submit" disabled={busy} className="inline-flex items-center gap-2 rounded-xl bg-[#102a43] px-5 py-2 text-sm font-black text-white disabled:opacity-60">{busy && <Loader2 size={14} className="animate-spin" />}Arquivar</button>
+          <button type="button" onClick={onClose} className="rounded-xl border border-slate-200 px-4 py-2 text-sm font-bold text-slate-600">{captura ? "Arquivar depois" : "Cancelar"}</button>
+          <button type="submit" disabled={busy || verificando || divergente} className="inline-flex items-center gap-2 rounded-xl bg-[#102a43] px-5 py-2 text-sm font-black text-white disabled:opacity-60">{busy && <Loader2 size={14} className="animate-spin" />}Arquivar</button>
         </div>
       </form>
     </div>

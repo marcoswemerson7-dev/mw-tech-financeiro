@@ -1,0 +1,19 @@
+<!doctype html>
+<html lang="pt-BR">
+<head><meta charset="utf-8"><title>MW Certidões</title><link rel="stylesheet" href="popup.css"></head>
+<body>
+<header><img src="icons/icon32.png" alt="" width="22" height="22"><div><strong>MW Certidões</strong><small id="versao"></small></div></header>
+<p class="texto">Abra a <a href="https://mw-tech-financeiro.vercel.app/certidoes" target="_blank" rel="noopener">Central de Certidões</a> e clique em <b>Emitir com a extensão</b>. O portal oficial abre com o CNPJ preenchido; você resolve o CAPTCHA e o documento volta à Central.</p>
+<section>
+  <h2>Captura de impressão</h2>
+  <p class="texto" id="permissao"></p>
+  <button id="autorizar" hidden>Autorizar captura de impressão</button>
+  <button id="revogar" class="secundario" hidden>Revogar autorização</button>
+</section>
+<section>
+  <h2>Solicitações recentes</h2>
+  <ol id="lista"></ol>
+</section>
+<script src="popup.js"></script>
+</body>
+</html>

@@ -237,13 +237,13 @@ export async function persistResult(p: PersistInput): Promise<StoredDocument | n
 /** Envio do PDF oficial emitido no portal do órgão (CAPTCHA/login). */
 export async function uploadManualPdf(args: {
   company: Pick<Company, "cnpj" | "razaoSocial">; item: Pick<CatalogItem, "id" | "nome" | "orgao" | "modo">; file: Blob;
-  situacao: CertStatus; emissao: string; validade: string; codigoAutenticidade: string; origem?: "manual" | "assistida";
+  situacao: CertStatus; emissao: string; validade: string; codigoAutenticidade: string; origem?: "manual" | "assistida"; detalhe?: string;
 }) {
   const bytes = new Uint8Array(await args.file.arrayBuffer());
   if (String.fromCharCode(...bytes.subarray(0, 5)) !== "%PDF-") throw new Error("Envie a certidão em PDF.");
   return persistResult({
     company: args.company, item: args.item, situacao: args.situacao, origem: args.origem || "manual",
-    detalhe: args.origem === "assistida" ? "PDF oficial capturado pelo assistente de emissão." : "PDF oficial enviado após emissão no portal do órgão.",
+    detalhe: args.detalhe || (args.origem === "assistida" ? "PDF oficial capturado pelo assistente de emissão." : "PDF oficial enviado após emissão no portal do órgão."),
     pdf: bytes, emissao: args.emissao ? new Date(args.emissao + "T12:00:00").toISOString() : undefined,
     validade: args.validade || undefined, codigoAutenticidade: args.codigoAutenticidade,
   });

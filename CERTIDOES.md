@@ -64,19 +64,44 @@ Na Vercel, `VITE_MW_SUPABASE_URL` deve apontar para esse projeto (é a mesma var
 A pasta manual existente da MW TECH (`partes_financeiras`, tipo `certidao_empresa`, Appwrite) é mantida
 intacta e aparece no final da página.
 
-## Emissão assistida (computador do usuário)
+## Extensão Chrome “MW Certidões” (recomendada)
 
-Para órgãos com CAPTCHA/gov.br, o assistente local abre o portal oficial num Chrome visível, preenche o CNPJ,
-**você** resolve o CAPTCHA/login e clica em emitir; o PDF baixado (ou a página, pelo botão “Capturar esta página”)
-é devolvido à Central e arquivado automaticamente. Nenhum mecanismo de segurança é contornado.
+Para Cartão CNPJ, Certidão Federal, CNDT e CRF FGTS, que exigem CAPTCHA, a emissão acontece no **Chrome normal do
+usuário**. O CAPTCHA é resolvido por ele, sem automação.
+
+1. Na Central, botão **Emitir com a extensão**: abre o portal oficial numa aba nova, com o CNPJ preenchido.
+2. O usuário resolve o CAPTCHA e emite.
+3. O documento volta para a Central, que confere o CNPJ no texto do PDF, guarda uma cópia neste navegador
+   (IndexedDB) e oferece o arquivamento no Supabase. Visualização e download funcionam mesmo com o Supabase fora do ar.
+
+Como cada portal entrega o documento:
+
+| Documento | Captura |
+|---|---|
+| Cartão CNPJ, CRF FGTS | página com botão “Imprimir”: no painel da extensão, **Enviar impressão oficial** (só se a página tiver o título do documento e o CNPJ da solicitação) |
+| Certidão Federal | PDF gerado pelo próprio portal: volta automaticamente |
+| CNDT | PDF baixado do servidor do TST: arrastar o arquivo para o painel da extensão |
+| Qualquer portal | arrastar o PDF para o painel da extensão ou usar “Enviar PDF oficial” na Central (com conferência do CNPJ) |
+
+Instalação: baixe `/extensoes/mw-certidoes.zip` (gerado no build por `npm run extensao:zip`), descompacte,
+abra `chrome://extensions`, ative o **Modo do desenvolvedor** e clique em **Carregar sem compactação**.
+Detalhes, permissões e segurança: `extensions/mw-certidoes/README.md`.
+Teste ponta a ponta: `npm run extensao:teste` (no Linux sem tela: `xvfb-run -a npm run extensao:teste`).
+
+## Assistente local (alternativa com Playwright)
+
+O assistente local abre o portal oficial num Chromium controlado pelo Playwright e preenche o CNPJ. O usuário
+resolve o CAPTCHA/login e emite, e o PDF volta à Central. Alguns portais rejeitam o CAPTCHA nesse navegador
+controlado; nesse caso, use a extensão.
 
 ```bash
-npm i -D playwright && npx playwright install chromium
+npm install && npx playwright install chromium
 npm run certidoes:assistente
 ```
 
-O assistente escuta apenas em `127.0.0.1:47321` e só aceita chamadas da Central (produção/preview Vercel e localhost).
-Com ele aberto, a tabela mostra o botão **Emitir assistido** nos órgãos suportados.
+No Windows, `scripts\windows\instalar-assistente.cmd` instala tudo e cria o atalho na área de trabalho.
+O assistente escuta apenas em `127.0.0.1:47321` e só aceita chamadas da Central. Quando a extensão está
+instalada, a Central usa a extensão nos portais que ela suporta.
 
 ## Variáveis de ambiente
 
