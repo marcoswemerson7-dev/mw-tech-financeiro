@@ -57,6 +57,7 @@ const RemoteAccess = lazyWithRecovery(() => import("./pages/RemoteAccess"), "rem
 const Audit = lazyWithRecovery(() => import("./pages/Audit"), "audit");
 const VirtualOffice = lazyWithRecovery(() => import("./pages/VirtualOffice"), "virtual-office");
 const ProjectsCode = lazyWithRecovery(() => import("./pages/ProjectsCode"), "projects-code");
+const Releases = lazyWithRecovery(() => import("./pages/Releases"), "releases");
 
 function LoadingScreen() {
   return (
@@ -205,6 +206,7 @@ export default function App() {
               <Route path="projetos-codigo" element={<ProjectsCode />} />
               <Route path="escritorio-virtual" element={<VirtualOffice />} />
               <Route path="configuracoes" element={<Settings />} />
+              <Route path="novidades" element={<Releases />} />
               <Route path="receitas" element={<DataPage kind="receitas" />} />
               <Route path="clientes" element={<DataPage kind="clientes" />} />
               <Route path="contas-receber" element={<DataPage kind="contas-receber" />} />

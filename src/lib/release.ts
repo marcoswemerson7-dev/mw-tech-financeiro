@@ -1,0 +1,74 @@
+export const APP_NAME = "MW TECH Control";
+export const APP_VERSION = "2.5";
+export const RELEASE_DATE = "2026-12-15";
+
+export type ReleaseNote = {
+  version: string;
+  date: string;
+  title: string;
+  items: Array<{ type: "novo" | "melhoria" | "correcao"; text: string }>;
+};
+
+export const RELEASES: ReleaseNote[] = [
+  {
+    version: "2.5",
+    date: "2026-12-15",
+    title: "Visual profissional e central de tecnologia",
+    items: [
+      { type: "novo", text: "Projetos / Código conectado ao GitHub, com todos os repositórios organizados por categoria." },
+      { type: "novo", text: "Central de monitoramento unificada em abas: visão geral, técnico, incidentes, usuários e auditoria." },
+      { type: "novo", text: "Tabela padrão com ordenação por coluna, paginação e exportação CSV." },
+      { type: "novo", text: "Página de novidades e versão do sistema no rodapé." },
+      { type: "melhoria", text: "Painel: meses sem movimento destacados, lançamentos mais legíveis e próximos vencimentos." },
+      { type: "melhoria", text: "Gráfico de latência em tempo real com rolagem contínua." },
+      { type: "melhoria", text: "Sistemas e órgãos com resumo, filtros, visão em lista e inventário Supabase." },
+      { type: "melhoria", text: "Cabeçalhos, estados vazios e botões padronizados em todas as telas." },
+      { type: "melhoria", text: "Nova tela de login com a identidade MW TECH." },
+    ],
+  },
+  {
+    version: "2.4",
+    date: "2026-12-15",
+    title: "Novo layout e navegação por departamento",
+    items: [
+      { type: "novo", text: "Menu no topo por departamento, busca rápida Ctrl K e cartão de navegação lateral." },
+      { type: "novo", text: "Relatórios com atalhos de período, busca e gráficos de evolução e por categoria." },
+      { type: "melhoria", text: "Design system central, fonte Inter e modo escuro revisado." },
+    ],
+  },
+  {
+    version: "2.3",
+    date: "2026-12-14",
+    title: "Central de Certidões",
+    items: [
+      { type: "novo", text: "Consulta assistida de certidões por CNPJ com histórico pesquisável." },
+      { type: "novo", text: "Emissão oficial TCU com validação de PDF e arquivo privado por CNPJ." },
+      { type: "novo", text: "Extensão Chrome MW Certidões e assistente local para Windows." },
+      { type: "melhoria", text: "Rascunho de NFS-e para revisão, sem transmissão fiscal." },
+    ],
+  },
+  {
+    version: "2.2",
+    date: "2026-12-13",
+    title: "Google Drive integrado",
+    items: [
+      { type: "novo", text: "Explorador interno do Drive com pastas, pré-visualização e download." },
+      { type: "novo", text: "Pasta de notas fiscais com visualização interna e pesquisa." },
+    ],
+  },
+  {
+    version: "2.1",
+    date: "2026-12-05",
+    title: "Escritório virtual e atualizações",
+    items: [
+      { type: "novo", text: "Escritório virtual com cena animada e painel de tarefas." },
+      { type: "novo", text: "Central manual de atualizações para Prefeitura e Câmara." },
+      { type: "melhoria", text: "Monitoramento adaptado para celular e tablet." },
+    ],
+  },
+];
+
+export function formatReleaseDate(iso: string) {
+  const [y, m, d] = iso.split("-");
+  return `${d}/${m}/${y}`;
+}

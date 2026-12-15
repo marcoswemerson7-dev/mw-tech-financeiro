@@ -1,4 +1,5 @@
 import { Outlet, NavLink, useLocation, useNavigate } from "react-router-dom";
+import { APP_NAME, APP_VERSION, RELEASE_DATE, formatReleaseDate } from "../lib/release";
 import {
   House,
   Wallet,
@@ -35,6 +36,7 @@ import {
   Sun,
   BadgeCheck,
   ShieldCheck,
+  Sparkles,
 } from "lucide-react";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { useAuth } from "../lib/auth";
@@ -74,6 +76,8 @@ const sidebarSections: SidebarSection[] = [
   { id: "administracao", title: "Administração", icon: Settings, items: [
     ["/usuarios", "Usuários e acessos", UsersRound], ["/armazenamento", "Documentos / Google Drive", Cloud],
     ["/configuracoes", "Configurações", Settings],
+  ], hidden: [
+    ["/novidades", "Novidades do sistema", Sparkles],
   ] },
 ];
 
@@ -486,7 +490,7 @@ export default function Layout() {
               </nav>
               <div className="min-w-0 flex-1"><Outlet /></div>
             </div>
-            <footer className="no-print mt-6 border-t border-slate-200 py-3 text-center text-xs text-slate-500">MW TECH SISTEMAS LTDA · Gestão empresarial integrada</footer>
+            <footer className="no-print mt-6 flex flex-wrap items-center justify-center gap-x-3 gap-y-1 border-t border-slate-200 py-3 text-center text-xs text-slate-500"><span>MW TECH SISTEMAS LTDA · Gestão empresarial integrada</span><span className="text-slate-300">|</span><NavLink to="/novidades" className="font-semibold text-slate-600 hover:text-slate-900">{APP_NAME} v{APP_VERSION} · atualizado em {formatReleaseDate(RELEASE_DATE).slice(0, 5)}</NavLink><NavLink to="/novidades" className="inline-flex items-center gap-1 rounded-full border border-slate-200 px-2 py-0.5 font-semibold text-mw-accent-strong hover:bg-slate-50"><Sparkles size={12}/>Novidades</NavLink></footer>
           </div>
         </main>
       </div>
