@@ -187,8 +187,8 @@ const SECTION_LABELS: Array<[RegExp, string]> = [
   [/^\/(documentos-financeiros|certidoes)/, "Fiscal"],
   [/^\/(clientes|central-municipal)/, "Comercial"],
   [/^\/(agenda|despachante|escritorio-virtual)/, "Operacional"],
-  [/^\/(sistemas|monitoramento|projetos-codigo|acesso-remoto|suporte)/, "Tecnologia"],
-  [/^\/(usuarios|armazenamento|configuracoes)/, "Administração"],
+  [/^\/(sistemas|projetos-codigo|acesso-remoto|suporte)/, "Tecnologia"],
+  [/^\/(usuarios|armazenamento|configuracoes|novidades)/, "Administração"],
 ];
 
 export function PageHeader({
@@ -350,7 +350,7 @@ export function SectionCard({
 
 export function FilterBar({ children, dark = false }: { children: ReactNode; dark?: boolean }) {
   return (
-    <div className={`no-print flex flex-wrap items-center gap-3 rounded-2xl border p-5 shadow-sm ${
+    <div className={`mw-filterbar no-print flex flex-wrap items-center gap-3 rounded-2xl border p-4 shadow-sm sm:p-5 max-sm:[&>*]:w-full max-sm:[&>*]:max-w-none ${
       dark ? "border-[#1c446d] bg-[#061426] text-white" : "border-slate-200 bg-white"
     }`}>
       {children}
@@ -425,4 +425,53 @@ export function statusIcon(status: string) {
   if (status === "cancelado" || status === "vencido" || status === "atrasado") return AlertCircle;
   if (status === "inativo") return CircleSlash;
   return Clock3;
+}
+
+/** Bloco de carregamento (skeleton) no padrão do sistema. */
+export function Skeleton({ className = "" }: { className?: string }) {
+  return <span aria-hidden className={`mw-skeleton block animate-pulse rounded-md bg-slate-200/70 ${className}`} />;
+}
+
+/** Linhas de carregamento para listas e tabelas. */
+export function SkeletonRows({ rows = 5, label = "Carregando..." }: { rows?: number; label?: string }) {
+  return (
+    <div role="status" aria-label={label} className="divide-y divide-slate-100">
+      {Array.from({ length: rows }, (_, i) => (
+        <div key={i} className="flex items-center gap-4 px-5 py-3.5">
+          <Skeleton className="size-9 shrink-0 rounded-lg" />
+          <div className="min-w-0 flex-1 space-y-2">
+            <Skeleton className={`h-3 ${["w-2/5", "w-1/3", "w-1/2", "w-2/5", "w-1/4"][i % 5]}`} />
+            <Skeleton className="h-2.5 w-1/4 opacity-70" />
+          </div>
+          <Skeleton className="h-3 w-20" />
+        </div>
+      ))}
+      <span className="sr-only">{label}</span>
+    </div>
+  );
+}
+
+/** Esqueleto de página inteira enquanto um módulo é carregado. */
+export function PageSkeleton() {
+  return (
+    <div role="status" aria-label="Carregando módulo" className="space-y-6">
+      <div className="space-y-2.5">
+        <Skeleton className="h-2.5 w-24" />
+        <Skeleton className="h-7 w-72" />
+        <Skeleton className="h-3 w-96 max-w-full" />
+      </div>
+      <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
+        {Array.from({ length: 4 }, (_, i) => (
+          <div key={i} className="space-y-3 rounded-2xl border border-slate-200 bg-white p-5">
+            <Skeleton className="h-3 w-28" />
+            <Skeleton className="h-6 w-36" />
+            <Skeleton className="h-2.5 w-24" />
+          </div>
+        ))}
+      </div>
+      <div className="overflow-hidden rounded-2xl border border-slate-200 bg-white">
+        <SkeletonRows rows={6} label="Carregando módulo" />
+      </div>
+    </div>
+  );
 }

@@ -1,3 +1,4 @@
+import { SkeletonRows } from "../components/UI";
 import { useEffect, useMemo, useState } from "react";
 import {
   AlertCircle,
@@ -175,7 +176,7 @@ export default function RemoteAccess() {
       {error && <div className="flex items-center gap-2 rounded-xl border border-rose-200 bg-rose-50 px-4 py-3 text-[13px] font-medium text-rose-700"><AlertCircle size={16}/>{error}</div>}
 
       {loading ? (
-        <div className="grid min-h-[240px] place-items-center rounded-2xl border border-slate-200 bg-white text-[13px] text-slate-400">Carregando dispositivos...</div>
+        <div className="overflow-hidden rounded-2xl border border-slate-200 bg-white"><SkeletonRows rows={4} label="Carregando dispositivos"/></div>
       ) : grouped.length === 0 ? (
         <div className="grid min-h-[300px] place-items-center rounded-2xl border border-dashed border-slate-300 bg-white p-8 text-center">
           <div><div className="mx-auto grid size-14 place-items-center rounded-2xl bg-slate-100 text-slate-400"><Laptop size={25}/></div><h3 className="mt-4 text-base font-semibold text-[#0b2239]">Nenhum dispositivo cadastrado</h3><p className="mt-1 text-[13px] text-slate-500">Adicione um computador com o ID ou Alias do AnyDesk.</p></div>

@@ -140,19 +140,19 @@ export default function Dashboard() {
         </div>
       </section>
 
-      <section className="grid gap-3 sm:grid-cols-2 2xl:grid-cols-4">
+      <section className="grid gap-3 sm:grid-cols-2 2xl:grid-cols-4 [&>*]:min-w-0">
         <MetricCard icon={<Landmark size={20}/>} title="Saldo consolidado" value={money(account)} hint={ready ? "Todas as contas bancárias" : fallbackHint} href="/caixa" tone="blue"/>
         <MetricCard icon={<ArrowUpRight size={20}/>} title="Entradas do mês" value={money(entradasMes)} hint={ready ? <Delta current={entradasMes} previous={entradasAnt} label={monthLabel} /> : fallbackHint} href="/movimentacoes" tone="green"/>
         <MetricCard icon={<ArrowDownRight size={20}/>} title="Saídas do mês" value={money(saidasMes)} hint={ready ? <Delta current={saidasMes} previous={saidasAnt} label={monthLabel} inverse /> : fallbackHint} href="/despesas" tone="orange"/>
         <MetricCard icon={<Scale size={20}/>} title="Resultado do mês" value={money(resultadoMes)} hint={ready ? <span className="capitalize-first">Entradas − saídas · {monthLabel}</span> : fallbackHint} href="/relatorios" tone={resultadoMes < 0 ? "orange" : "green"} valueTone={ready ? (resultadoMes < 0 ? "neg" : "pos") : undefined}/>
       </section>
 
-      <section className="grid gap-3 xl:grid-cols-[1.45fr_1fr]">
+      <section className="grid gap-3 xl:grid-cols-[1.45fr_1fr] [&>*]:min-w-0">
         <Panel title="Fluxo de caixa" icon={<BarChart3 size={18} />} subtitle="Entradas, saídas e resultado dos últimos 6 meses" actionHref="/relatorios" actionLabel="Relatórios">
           <ResponsiveContainer width="100%" height={240}>
             <ComposedChart data={chart} barGap={4} margin={{ top: 8, right: 8, left: 0, bottom: 0 }}>
               <CartesianGrid stroke="#e9eef5" vertical={false} />
-              <XAxis dataKey="mes" axisLine={false} tickLine={false} interval={0} tick={(props: { x?: number; y?: number; payload?: { value: string; index: number } }) => { const item = chart[props.payload?.index ?? 0]; return <g transform={`translate(${props.x ?? 0},${props.y ?? 0})`}><text dy={14} textAnchor="middle" fontSize={12} fill={item?.vazio ? "#cbd5e1" : "#64748b"}>{props.payload?.value}</text>{item?.vazio && <text dy={28} textAnchor="middle" fontSize={10} fill="#cbd5e1">sem movimento</text>}</g>; }} height={40} />
+              <XAxis dataKey="mes" axisLine={false} tickLine={false} interval={0} tick={(props: { x?: number; y?: number; payload?: { value: string; index: number } }) => { const item = chart[props.payload?.index ?? 0]; return <g transform={`translate(${props.x ?? 0},${props.y ?? 0})`}><text dy={14} textAnchor="middle" fontSize={12} fill={item?.vazio ? "#cbd5e1" : "#64748b"}>{props.payload?.value}</text>{item?.vazio && <text dy={28} textAnchor="middle" fontSize={10} fill="#cbd5e1">{typeof window !== "undefined" && window.innerWidth < 640 ? "sem mov." : "sem movimento"}</text>}</g>; }} height={40} />
               <YAxis axisLine={false} tickLine={false} width={64} tick={{ fontSize: 11, fill: "#94a3b8" }} tickFormatter={compact} />
               <Tooltip formatter={(v, name) => [v === null || v === undefined ? "—" : brl(Number(v)), String(name)]} contentStyle={{ borderRadius: 8, border: "1px solid #e2e8f0", fontSize: 12 }} />
               <Bar dataKey="entradas" name="Entradas" fill="#2f9e77" radius={[4, 4, 0, 0]} maxBarSize={26} />
@@ -188,7 +188,7 @@ export default function Dashboard() {
         </Panel>
       </section>
 
-      <section className="grid gap-3 xl:grid-cols-[1fr_1fr_.9fr]">
+      <section className="grid gap-3 xl:grid-cols-[1fr_1fr_.9fr] [&>*]:min-w-0">
         <Panel title="Pendências do dia" icon={<ClipboardList size={18}/>}>
           <div className="divide-y divide-slate-100">
             <BusinessRow label="Contas a pagar" detail={ready ? `${plural(pagamentosHoje, "saída")} hoje · ${money(pagarHoje)}` : fallbackHint} href="/despesas" status={pagamentosHoje ? "warning" : "ok"} statusLabel={pagamentosHoje ? "Hoje" : "Em dia"}/>

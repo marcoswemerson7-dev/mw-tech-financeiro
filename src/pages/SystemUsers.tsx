@@ -23,7 +23,7 @@ import {
   UserCheck,
   RotateCcw,
 } from "lucide-react";
-import { ActionButton, PageHeader } from "../components/UI";
+import { ActionButton, PageHeader, SkeletonRows } from "../components/UI";
 import {
   getObservability,
   createManagedSystemUser,
@@ -249,7 +249,7 @@ export default function SystemUsers() {
           </div>
 
           <div className="overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-sm">
-            {loading ? <div className="p-12 text-center text-sm text-slate-500">Carregando usuários...</div> : (
+            {loading ? <SkeletonRows rows={6} label="Carregando usuários"/> : (
               <div className="overflow-x-auto">
                 <table className="w-full min-w-[1100px] text-left text-[13px]">
                   <thead className="bg-[#07182d] text-[10px] uppercase tracking-wider text-white">

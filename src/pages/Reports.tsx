@@ -3,7 +3,7 @@ import { CalendarDays, FileSpreadsheet, Filter, Printer, ReceiptText, Search, Ar
 import { Bar, CartesianGrid, ComposedChart, Line, ResponsiveContainer, Tooltip, XAxis, YAxis } from "recharts";
 import { getReportData } from "../services/reports";
 import "./reports.css";
-import { money, Badge, dateOnly, formatDate, PageHeader, FinancialAmount } from "../components/UI";
+import { money, Badge, dateOnly, formatDate, PageHeader, FinancialAmount, SkeletonRows } from "../components/UI";
 type Mov = {
   id: string;
   data: string;
@@ -178,7 +178,7 @@ export default function Reports() {
           </div>
         </div>
       </div>
-      {loading && <p role="status" className="no-print">Carregando dados do relatório...</p>}
+      {loading && <div className="no-print overflow-hidden rounded-2xl border border-slate-200 bg-white"><SkeletonRows rows={4} label="Carregando dados do relatório"/></div>}
       {loadError && <p role="alert" className="no-print text-red-700">{loadError}</p>}
       {invalidPeriod && <p role="alert" className="no-print text-red-700">Informe um período válido: a data inicial deve ser anterior ou igual à data final.</p>}
       {canExport && <section

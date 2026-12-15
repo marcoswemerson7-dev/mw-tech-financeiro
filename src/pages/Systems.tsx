@@ -265,7 +265,7 @@ export default function Systems() {
       </div>
     </div>
 
-    {error && <p className="rounded-xl border border-rose-200 bg-rose-50 p-4 text-rose-700">{error}</p>}
+    {error && <p className="rounded-xl border border-amber-200 bg-amber-50 px-4 py-3 text-sm text-amber-900">{error === "Função administrativa não configurada." ? "Cadastro de sistemas em modo leitura: a função administrativa do Appwrite ainda não foi configurada." : error}</p>}
     {loading ? <SystemsSkeleton /> : !visible.length ? <Empty/> : view === "list" ? <SystemsTable rows={visible} onEdit={setEdit} onRemove={remove} busyRow={busyRow} /> : <div className="space-y-8">{groups.map(([orgao, systems]) => {
       const tone = orgTone(systems[0]);
       return <section key={orgao} className="space-y-3">

@@ -1,3 +1,4 @@
+import { PageSkeleton } from "./components/UI";
 import { Component, lazy, Suspense, useEffect, type ComponentType, type ErrorInfo, type ReactNode } from "react";
 import { Navigate, Route, Routes } from "react-router-dom";
 import { AuthProvider, useAuth } from "./lib/auth";
@@ -60,14 +61,7 @@ const ProjectsCode = lazyWithRecovery(() => import("./pages/ProjectsCode"), "pro
 const Releases = lazyWithRecovery(() => import("./pages/Releases"), "releases");
 
 function LoadingScreen() {
-  return (
-    <div className="grid min-h-[45vh] place-items-center">
-      <div className="flex items-center gap-3 text-sm font-semibold text-slate-500">
-        <span className="size-5 animate-spin rounded-full border-2 border-slate-200 border-t-blue-600" />
-        Carregando módulo...
-      </div>
-    </div>
-  );
+  return <PageSkeleton />;
 }
 
 class AppErrorBoundary extends Component<{ children: ReactNode }, { hasError: boolean }> {

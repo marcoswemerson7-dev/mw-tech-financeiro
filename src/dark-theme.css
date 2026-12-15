@@ -287,3 +287,4 @@ html.mw-dark .mw-datatable tbody tr:hover{background-color:#1b303f!important}
 html.mw-dark .mw-empty{background-color:var(--mw-card-2)!important;border-color:var(--mw-border)!important}
 html.mw-dark .mw-empty strong{color:var(--mw-text)!important}
 html.mw-dark main :is(.text-amber-900,.text-amber-800,.text-amber-900 *){color:#fcd9a0!important}
+html.mw-dark .mw-skeleton{background-color:rgba(255,255,255,.07)!important}

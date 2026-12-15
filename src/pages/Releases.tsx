@@ -11,7 +11,7 @@ const TYPE_META = {
 export default function Releases() {
   return (
     <div className="mx-auto max-w-4xl space-y-6">
-      <PageHeader eyebrow="Sistema" title="Novidades" subtitle={`O que mudou no ${APP_NAME}. Versão atual: v${APP_VERSION}.`} />
+      <PageHeader title="Novidades" subtitle={`O que mudou no ${APP_NAME}. Versão atual: v${APP_VERSION}.`} />
       <ol className="relative space-y-5 border-l border-slate-200 pl-6">
         {RELEASES.map((release, index) => (
           <li key={release.version} className="relative">

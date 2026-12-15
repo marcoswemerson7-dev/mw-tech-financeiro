@@ -1,3 +1,4 @@
+import { SkeletonRows } from "../components/UI";
 import { useEffect, useMemo, useState } from "react";
 import { useSearchParams } from "react-router-dom";
 import {
@@ -303,7 +304,7 @@ export default function Audit() {
         <table className="w-full min-w-[980px] text-left text-xs">
           <thead className="bg-slate-50 text-[11px] uppercase tracking-wide text-slate-500"><tr><th className="px-4 py-3">Data/Hora</th><th className="px-4 py-3">Usuário</th><th className="px-4 py-3">Módulo</th><th className="px-4 py-3">Ação</th><th className="px-4 py-3">Processo</th><th className="px-4 py-3">Criticidade</th><th className="px-4 py-3 text-center">Detalhes</th></tr></thead>
           <tbody>
-            {loading ? <tr><td colSpan={7} className="px-4 py-16 text-center text-sm font-semibold text-slate-500">Carregando auditoria...</td></tr> :
+            {loading ? <tr><td colSpan={7} className="p-0"><SkeletonRows rows={6} label="Carregando auditoria"/></td></tr> :
             filtered.length === 0 ? <tr><td colSpan={7} className="px-4 py-16 text-center text-sm text-slate-500">Nenhum evento encontrado para este órgão.</td></tr> :
             filtered.slice(0,1000).map((r,i) => {
               const sev=severity(r.action_type);

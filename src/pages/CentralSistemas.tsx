@@ -1,3 +1,4 @@
+import { SkeletonRows } from "../components/UI";
 import { useEffect, useMemo, useState } from "react";
 import {
   ArrowLeft, ArrowRight, Building2, ExternalLink, FileCheck2, Landmark,
@@ -121,7 +122,7 @@ export default function CentralSistemas() {
             <ArrowRight size={18} className="relative shrink-0 text-blue-600 sm:hidden"/>
           </button>;
         })}
-      </div> : loading ? <div className="rounded-2xl bg-white p-7 text-sm text-slate-600">Carregando órgãos...</div> : organs.length ? <div className="grid gap-4 sm:grid-cols-2">{organs.map((item) => {
+      </div> : loading ? <div className="overflow-hidden rounded-2xl bg-white"><SkeletonRows rows={4} label="Carregando órgãos"/></div> : organs.length ? <div className="grid gap-4 sm:grid-cols-2">{organs.map((item) => {
         const url = safeUrl(item);
         return <article key={item.id} className="flex min-h-[130px] flex-wrap items-center gap-4 rounded-2xl border border-[#dce5ee] bg-white p-5 shadow-sm sm:p-6">
           <div className="grid size-12 shrink-0 place-items-center rounded-xl bg-[#e9f1fb] text-[#1257a5]"><Building2 size={23}/></div>

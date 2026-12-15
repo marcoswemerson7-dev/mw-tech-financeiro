@@ -1,3 +1,4 @@
+import { SkeletonRows } from "../components/UI";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { useSearchParams } from "react-router-dom";
 import {
@@ -581,7 +582,7 @@ export default function SupportCenter() {
 
           <div className="min-h-0 flex-1 overflow-y-auto bg-[#f8fafc] p-1.5">
             {loading ? (
-              <div className="grid min-h-[280px] place-items-center text-[14px] text-slate-400">Carregando chamados...</div>
+              <SkeletonRows rows={5} label="Carregando chamados"/>
             ) : filtered.length === 0 ? (
               <div className="grid min-h-[280px] place-items-center px-6 text-center">
                 <div><div className="mx-auto grid size-12 place-items-center rounded-2xl bg-slate-100 text-slate-400"><MessageSquare size={22} /></div><p className="mt-3.5 text-[14px] font-bold text-slate-500">Nenhum chamado encontrado.</p></div>
