@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState } from "react";
-import { Building2, ExternalLink, Globe2, ImagePlus, Pencil, Plus, Server, Trash2, X, Landmark, Truck, FolderKanban, FileCheck2, ShieldCheck } from "lucide-react";
+import { Building2, ExternalLink, Globe2, ImagePlus, Pencil, Plus, Server, Trash2, X, Landmark, Truck, FolderKanban, FileCheck2, ShieldCheck, Search, LayoutGrid, List, Github, Database, Triangle, FolderOpen, CheckCircle2, Clock3, PauseCircle, CircleDashed, Layers } from "lucide-react";
 import { ActionButton, Empty, PageHeader, Toast } from "../components/UI";
 import { deleteManagedSystem, getManagedSystems, getManagedSystemsCached, saveManagedSystem, type ManagedSystem, uploadSystemLogo } from "../services/managedSystems";
 
@@ -36,76 +36,19 @@ function systemIcon(item: Partial<ManagedSystem>) {
   return FolderKanban;
 }
 
-type SystemTheme = {
-  header: string;
-  accentBar: string;
-  badge: string;
-  icon: string;
-  iconBox: string;
-  button: string;
-  buttonHover: string;
-  edit: string;
-  glow: string;
-};
+type OrgTone = { dot: string; soft: string; text: string; ring: string };
+function orgTone(item: Partial<ManagedSystem>): OrgTone {
+  const org = normalized(`${item.orgao || ""} ${item.tipo_orgao || ""}`);
+  if (org.includes("baixa grande")) return { dot: "bg-emerald-500", soft: "bg-emerald-50", text: "text-emerald-700", ring: "ring-emerald-100" };
+  if (org.includes("camara")) return { dot: "bg-violet-500", soft: "bg-violet-50", text: "text-violet-700", ring: "ring-violet-100" };
+  if (org.includes("ribeiro goncalves")) return { dot: "bg-sky-500", soft: "bg-sky-50", text: "text-sky-700", ring: "ring-sky-100" };
+  return { dot: "bg-amber-500", soft: "bg-amber-50", text: "text-amber-700", ring: "ring-amber-100" };
+}
 
-function getSystemTheme(item: Partial<ManagedSystem>): SystemTheme {
-  const org = `${item.orgao || ""} ${item.tipo_orgao || ""}`.toLowerCase();
-
-  if (org.includes("baixa grande")) {
-    return {
-      header: "bg-[#163f35]",
-      accentBar: "bg-emerald-500",
-      badge: "border border-emerald-200/40 bg-emerald-400/15 text-emerald-100",
-      icon: "text-emerald-600",
-      iconBox: "bg-emerald-50 ring-1 ring-emerald-100",
-      button: "bg-emerald-600",
-      buttonHover: "hover:bg-emerald-700",
-      edit: "border-emerald-200 text-emerald-700 hover:bg-emerald-50",
-      glow: "shadow-sm",
-    };
-  }
-
-  if (org.includes("câmara") || org.includes("camara")) {
-    return {
-      header: "bg-[#34334d]",
-      accentBar: "bg-violet-500",
-      badge: "border border-violet-200/40 bg-violet-300/15 text-violet-100",
-      icon: "text-violet-700",
-      iconBox: "bg-violet-50 ring-1 ring-violet-100",
-      button: "bg-violet-600",
-      buttonHover: "hover:bg-violet-700",
-      edit: "border-violet-200 text-violet-700 hover:bg-violet-50",
-      glow: "shadow-sm",
-    };
-  }
-
-  if (org.includes("ribeiro gonçalves") || org.includes("ribeiro goncalves")) {
-    return {
-      header: "bg-[#173b61]",
-      accentBar: "bg-amber-400",
-      badge: "border border-amber-200/40 bg-amber-300/15 text-amber-100",
-      icon: "text-blue-700",
-      iconBox: "bg-blue-50 ring-1 ring-blue-100",
-      button: "bg-blue-600",
-      buttonHover: "hover:bg-blue-700",
-      edit: "border-blue-200 text-blue-700 hover:bg-blue-50",
-      glow: "shadow-sm",
-    };
-  }
-
-
-
-  return {
-    header: "bg-[#55452b]",
-    accentBar: "bg-amber-500",
-    badge: "border border-amber-200/40 bg-amber-300/15 text-amber-100",
-    icon: "text-amber-700",
-    iconBox: "bg-amber-50 ring-1 ring-amber-100",
-    button: "bg-amber-600",
-    buttonHover: "hover:bg-amber-700",
-    edit: "border-amber-200 text-amber-700 hover:bg-amber-50",
-    glow: "shadow-sm",
-  };
+const COMPLETENESS_FIELDS: Array<keyof ManagedSystem> = ["dominio_url", "acesso_url", "logo_url", "infraestrutura", "github_url", "supabase_url", "vercel_url", "monitoring_key"];
+function completeness(item: Partial<ManagedSystem>) {
+  const filled = COMPLETENESS_FIELDS.filter((key) => String(item[key] || "").trim()).length;
+  return Math.round((filled / COMPLETENESS_FIELDS.length) * 100);
 }
 
 export default function Systems() {
@@ -120,6 +63,8 @@ export default function Systems() {
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
   const [busyRow, setBusyRow] = useState("");
+  const [view, setView] = useState<"cards" | "list">(() => (localStorage.getItem("mw-control:systems-view") === "list" ? "list" : "cards"));
+  useEffect(() => { try { localStorage.setItem("mw-control:systems-view", view); } catch { /* opcional */ } }, [view]);
 
   useEffect(() => {
     let active = true;
@@ -142,6 +87,12 @@ export default function Systems() {
     (!status || item.status === status) &&
     normalized(Object.values(item).join(" ")).includes(normalized(query)),
   ), [catalogRows, environment, query, status]);
+  const stats = useMemo(() => ({
+    total: catalogRows.length,
+    ativos: catalogRows.filter((x) => !x.id.startsWith("catalog:") && x.status === "ativo").length,
+    implantacao: catalogRows.filter((x) => x.id.startsWith("catalog:") || x.status === "implantacao").length,
+    orgaos: new Set(catalogRows.map((x) => x.orgao)).size,
+  }), [catalogRows]);
   const groups = useMemo(() => {
     const result = new Map<string,ManagedSystem[]>();
     for (const item of visible) {
@@ -181,71 +132,53 @@ export default function Systems() {
     }
   }
 
-  return <div className="space-y-7">
+  const openNew = () => setEdit({ tipo_orgao: "Prefeitura", sistema: "Gestão Licita", ambiente: "Produção", status: "ativo" });
+  const statusFilters: Array<[string, string]> = [["", "Todos"], ["ativo", "Ativos"], ["implantacao", "Em implantação"], ["suspenso", "Suspensos"], ["inativo", "Inativos"]];
+
+  return <div className="space-y-6">
     <Toast message={toast} />
     <PageHeader title="Sistemas e órgãos" subtitle="Central de domínios, projetos, ambientes e acessos dos clientes da MW TECH."
-      actions={<ActionButton onClick={() => setEdit({ tipo_orgao: "Prefeitura", sistema: "Gestão Licita", ambiente: "Produção", status: "ativo" })}><Plus size={18}/>Adicionar sistema</ActionButton>} />
-    <div className="grid gap-4 rounded-2xl border border-slate-200 bg-white p-5 shadow-sm md:grid-cols-3">
-      <Field label="Buscar"><input type="search" value={query} onChange={(e) => setQuery(e.target.value)} placeholder="Órgão, sistema, projeto ou e-mail" className="input" /></Field>
-      <Field label="Ambiente"><select value={environment} onChange={(e) => setEnvironment(e.target.value)} className="input">
-        <option value="">Todos os ambientes</option><option>Produção</option><option>Homologação</option><option>Teste</option>
-      </select></Field>
-      <Field label="Status"><select value={status} onChange={(e) => setStatus(e.target.value)} className="input">
-        <option value="">Todos os status</option><option value="ativo">Ativo</option><option value="implantacao">Em implantação</option><option value="suspenso">Suspenso</option><option value="inativo">Inativo</option>
-      </select></Field>
+      actions={<ActionButton onClick={openNew}><Plus size={18}/>Adicionar sistema</ActionButton>} />
+
+    <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
+      <Stat icon={<Layers size={18}/>} label="Sistemas cadastrados" value={stats.total} tone="bg-slate-100 text-[#224466]" />
+      <Stat icon={<CheckCircle2 size={18}/>} label="Em produção (ativos)" value={stats.ativos} tone="bg-emerald-50 text-emerald-700" />
+      <Stat icon={<Clock3 size={18}/>} label="Em implantação" value={stats.implantacao} tone="bg-amber-50 text-amber-700" />
+      <Stat icon={<Building2 size={18}/>} label="Órgãos atendidos" value={stats.orgaos} tone="bg-sky-50 text-sky-700" />
     </div>
+
+    <div className="sys-toolbar flex flex-wrap items-center gap-3 rounded-xl border border-slate-200 bg-white p-3 shadow-sm">
+      <label className="relative min-w-[240px] flex-1">
+        <Search size={16} className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-slate-400"/>
+        <input type="search" value={query} onChange={(e) => setQuery(e.target.value)} placeholder="Buscar órgão, sistema, domínio ou e-mail" aria-label="Buscar" className="h-10 w-full rounded-lg border border-slate-300 bg-white pl-9 pr-3 text-[13px] outline-none focus:border-mw-accent" />
+      </label>
+      <div className="flex flex-wrap gap-1 rounded-lg bg-slate-100 p-1" role="group" aria-label="Filtrar por status">
+        {statusFilters.map(([value, label]) => <button key={value} type="button" aria-pressed={status === value} onClick={() => setStatus(value)}
+          className={`h-8 rounded-md px-3 text-[12px] font-semibold transition ${status === value ? "bg-white text-[#10243a] shadow-sm" : "text-slate-600 hover:text-[#10243a]"}`}>{label}</button>)}
+      </div>
+      <select value={environment} onChange={(e) => setEnvironment(e.target.value)} aria-label="Ambiente" className="h-10 rounded-lg border border-slate-300 bg-white px-3 text-[13px] font-medium outline-none focus:border-mw-accent">
+        <option value="">Todos os ambientes</option><option>Produção</option><option>Homologação</option><option>Teste</option>
+      </select>
+      <div className="flex rounded-lg border border-slate-300 p-0.5" role="group" aria-label="Modo de visualização">
+        <button type="button" aria-pressed={view === "cards"} onClick={() => setView("cards")} title="Cartões" className={`grid size-8 place-items-center rounded-md ${view === "cards" ? "bg-[#10243a] text-white" : "text-slate-500 hover:bg-slate-100"}`}><LayoutGrid size={16}/></button>
+        <button type="button" aria-pressed={view === "list"} onClick={() => setView("list")} title="Lista" className={`grid size-8 place-items-center rounded-md ${view === "list" ? "bg-[#10243a] text-white" : "text-slate-500 hover:bg-slate-100"}`}><List size={16}/></button>
+      </div>
+    </div>
+
     {error && <p className="rounded-xl border border-rose-200 bg-rose-50 p-4 text-rose-700">{error}</p>}
-    {loading ? <SystemsSkeleton /> : visible.length ? <div className="space-y-7">{groups.map(([orgao, systems]) => (
-      <section key={orgao} className="space-y-3">
-        <div className="flex flex-wrap items-center justify-between gap-3 border-b border-slate-200 pb-3">
-          <div className="flex items-center gap-2"><Building2 size={19} className="text-blue-700"/><h2 className="text-base font-semibold text-[#102a43]">{orgao}</h2></div>
-          <span className="rounded-full bg-blue-50 px-3 py-1 text-xs font-semibold text-blue-700">{systems.length} sistema(s)</span>
-        </div>
-        <div className="grid gap-4 lg:grid-cols-2 2xl:grid-cols-3">{systems.map((item) => {
-      const draft = item.id.startsWith("catalog:");
-      const Icon = systemIcon(item);
-      const theme = getSystemTheme(item);
-      return <article key={item.id} className={`group relative overflow-hidden rounded-2xl border border-slate-200 bg-white transition duration-200  ${theme.glow}`}>
-        <div className={`h-1.5 w-full ${theme.accentBar}`} />
-        <div className={`relative overflow-hidden border-b border-white/10 p-6 text-white ${theme.header}`}>
-          <div className="pointer-events-none absolute -right-10 -top-14 size-44 rounded-full bg-white/[.06] blur-2xl" />
-          <div className="flex items-start justify-between gap-5">
-            <span className="grid size-[76px] shrink-0 place-items-center overflow-hidden rounded-2xl border border-white/25 bg-white p-2 shadow-sm">
-              {item.logo_url ? <img src={item.logo_url} alt={`Logomarca de ${item.sistema}`} className="size-full object-contain"/> : <div className="flex flex-col items-center gap-1 text-slate-500"><Icon size={28} /><span className="text-[8px] font-semibold">Logo pendente</span></div>}
-            </span>
-            <span className={`rounded-full px-3.5 py-1.5 text-[12px] font-semibold uppercase tracking-wide ${theme.badge}`}>{draft ? "Preparar cadastro" : statusLabel(item.status)}</span>
-          </div>
-          <h3 className="relative mt-5 max-w-[92%] text-[18px] font-semibold leading-[1.32] tracking-[.01em]">{item.sistema}</h3>
-          <p className="relative mt-2 text-[12px] font-medium text-white/75">{item.tipo_orgao} · {item.ambiente}</p>
-        </div>
-        <div className="space-y-4 p-5">
-          <div><span className="text-[12px] font-bold uppercase tracking-wide text-slate-400">Órgão</span><b className="mt-1 block text-sm text-[#061426]">{item.orgao}</b></div>
-          <LinkRow icon={<Globe2 size={17}/>} label="Domínio" url={item.dominio_url} theme={theme}/>
-          <InfoRow icon={<Server size={17}/>} label="Infraestrutura" value={item.infraestrutura || (item.vercel_url ? "Vercel" : item.ambiente === "Teste" ? "VPS / Servidor" : "Não informado")} theme={theme}/>
-          {item.provedor && <InfoRow icon={<Server size={17}/>} label="Provedor" value={item.provedor} theme={theme}/>} 
-          {item.servidor_endereco && <InfoRow icon={<Server size={17}/>} label="Servidor / IP" value={item.servidor_endereco} theme={theme}/>} 
-          {item.servidor_os && <InfoRow icon={<Server size={17}/>} label="Sistema operacional" value={item.servidor_os} theme={theme}/>} 
-          {item.vercel_url && <LinkRow icon={<Server size={17}/>} label="Projeto Vercel" url={item.vercel_url} theme={theme}/>} 
-          <details className="rounded-xl border border-slate-200 p-3">
-            <summary className="cursor-pointer text-sm font-semibold text-slate-700">Projetos e contas</summary>
-            <dl className="mt-3 grid gap-3 text-sm">
-              <TechnicalDetail label="Projeto Supabase" value={item.supabase_project} />
-              <TechnicalDetail label="Painel Supabase" value={supabaseDashboardUrl(item.supabase_url)} link />
-              <TechnicalDetail label="E-mail da conta Supabase" value={item.supabase_email} />
-              <TechnicalDetail label="Repositório GitHub" value={item.github_url} link />
-              <TechnicalDetail label="E-mail da conta Vercel" value={item.vercel_email} />
-              <TechnicalDetail label="Pasta Google Drive" value={item.drive_url} link />
-              <TechnicalDetail label="E-mail da conta Google Drive" value={item.drive_email} />
-            </dl>
-          </details>
-          <div className="flex gap-3 pt-2">
-            {item.acesso_url && <a href={safeUrl(item.acesso_url)} target="_blank" rel="noreferrer" className={`flex min-h-[46px] flex-1 items-center justify-center gap-2 rounded-xl px-4 text-[14px] font-semibold text-white shadow-sm transition ${theme.button} ${theme.buttonHover}`}>Entrar no sistema <ExternalLink size={16}/></a>}
-            <button onClick={() => setEdit(item)} aria-label={draft ? "Completar cadastro" : "Editar cadastro"} title={draft ? "Completar cadastro" : "Editar cadastro"} className={`grid size-11 place-items-center rounded-xl border bg-white transition ${theme.edit}`}><Pencil size={17}/></button>
-            {!draft && <button onClick={() => remove(item.id)} disabled={busyRow === item.id} className="grid size-11 place-items-center rounded-xl border border-rose-100 bg-rose-50 text-rose-700 transition hover:bg-rose-100 disabled:opacity-50"><Trash2 size={17}/></button>}
+    {loading ? <SystemsSkeleton /> : !visible.length ? <Empty/> : view === "list" ? <SystemsTable rows={visible} onEdit={setEdit} onRemove={remove} busyRow={busyRow} /> : <div className="space-y-8">{groups.map(([orgao, systems]) => {
+      const tone = orgTone(systems[0]);
+      return <section key={orgao} className="space-y-3">
+        <div className="flex flex-wrap items-center gap-3">
+          <span className={`grid size-9 place-items-center rounded-lg ring-1 ${tone.soft} ${tone.text} ${tone.ring}`}><Building2 size={18}/></span>
+          <div className="min-w-0 flex-1">
+            <h2 className="truncate text-[15px] font-bold text-[#0f1c2c]">{orgao}</h2>
+            <p className="text-[12px] text-slate-500">{systems[0]?.tipo_orgao || "Órgão"} · {systems.length} sistema{systems.length === 1 ? "" : "s"}</p>
           </div>
         </div>
-      </article>;
-    })}</div></section>))}</div> : <Empty/>}
+        <div className="grid gap-4 md:grid-cols-2 2xl:grid-cols-3">{systems.map((item) => <SystemCard key={item.id} item={item} onEdit={() => setEdit(item)} onRemove={() => remove(item.id)} busy={busyRow === item.id} />)}</div>
+      </section>;
+    })}</div>}
     {edit && <Modal title={edit.id && !edit.id.startsWith("catalog:") ? "Editar sistema" : "Completar cadastro do sistema"} close={() => setEdit(null)}>
       <form onSubmit={save} className="grid gap-4 sm:grid-cols-2">
         <Field label="Órgão" wide><input name="orgao" required defaultValue={edit.orgao || ""} className="input"/></Field>
@@ -286,23 +219,119 @@ function supabaseDashboardUrl(url?: string) {
 }
 
 function TechnicalDetail({ label, value, link }: { label: string; value?: string; link?: boolean }) {
-  return <div className="min-w-0">
-    <dt className="font-semibold text-slate-500">{label}</dt>
-    <dd className="break-all text-slate-900">
-      {link && value ? <a href={safeUrl(value)} target="_blank" rel="noreferrer" className="text-blue-700 underline">{value}</a> : value || "Não informado"}
+  return <div className="grid min-w-0 grid-cols-[130px_1fr] gap-2">
+    <dt className="text-[12px] text-slate-500">{label}</dt>
+    <dd className="min-w-0 break-all text-[12px] font-medium text-slate-800">
+      {link && value ? <a href={safeUrl(value)} target="_blank" rel="noreferrer" className="text-[#10243a] underline decoration-slate-300 underline-offset-2 hover:decoration-[#10243a]">{value}</a> : value || <span className="font-normal text-slate-400">Não informado</span>}
     </dd>
   </div>;
 }
 
 const safeUrl=(url:string)=>/^https?:\/\//i.test(url)?url:`https://${url}`;
-function statusLabel(status?: string) {
-  if (status === "implantacao") return "Implantação";
-  if (status === "suspenso") return "Suspenso";
-  if (status === "inativo") return "Inativo";
-  return "Ativo";
+function SystemsSkeleton(){return <div className="grid gap-4 md:grid-cols-2 2xl:grid-cols-3">{[0,1,2].map((item)=><div key={item} className="overflow-hidden rounded-xl border border-slate-200 bg-white shadow-sm"><div className="h-20 animate-pulse bg-slate-100"/><div className="space-y-3 p-5"><div className="h-5 w-1/3 animate-pulse rounded bg-slate-200"/><div className="h-14 animate-pulse rounded-xl bg-slate-100"/><div className="h-14 animate-pulse rounded-xl bg-slate-100"/><div className="h-12 animate-pulse rounded-xl bg-slate-200"/></div></div>)}</div>}
+const STATUS_STYLE: Record<string, { label: string; cls: string; dot: string; icon: typeof CheckCircle2 }> = {
+  ativo: { label: "Ativo", cls: "bg-emerald-50 text-emerald-700 ring-emerald-600/15", dot: "bg-emerald-500", icon: CheckCircle2 },
+  implantacao: { label: "Em implantação", cls: "bg-amber-50 text-amber-800 ring-amber-600/20", dot: "bg-amber-500", icon: Clock3 },
+  suspenso: { label: "Suspenso", cls: "bg-rose-50 text-rose-700 ring-rose-600/15", dot: "bg-rose-500", icon: PauseCircle },
+  inativo: { label: "Inativo", cls: "bg-slate-100 text-slate-600 ring-slate-500/15", dot: "bg-slate-400", icon: PauseCircle },
+  rascunho: { label: "Cadastro pendente", cls: "bg-slate-50 text-slate-600 ring-slate-400/30", dot: "bg-slate-300", icon: CircleDashed },
+};
+function StatusPill({ item }: { item: ManagedSystem }) {
+  const st = STATUS_STYLE[item.id.startsWith("catalog:") ? "rascunho" : item.status] || STATUS_STYLE.ativo;
+  return <span className={`sys-status sys-status--${item.id.startsWith("catalog:") ? "rascunho" : item.status} inline-flex shrink-0 items-center gap-1.5 whitespace-nowrap rounded-full px-2.5 py-1 text-[11px] font-semibold ring-1 ring-inset ${st.cls}`}><i className={`size-1.5 rounded-full ${st.dot}`}/>{st.label}</span>;
 }
-function SystemsSkeleton(){return <div className="grid gap-6 lg:grid-cols-2 2xl:grid-cols-3">{[0,1].map((item)=><div key={item} className="overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-sm"><div className="h-48 animate-pulse bg-slate-200"/><div className="space-y-3 p-5"><div className="h-5 w-1/3 animate-pulse rounded bg-slate-200"/><div className="h-14 animate-pulse rounded-xl bg-slate-100"/><div className="h-14 animate-pulse rounded-xl bg-slate-100"/><div className="h-12 animate-pulse rounded-xl bg-slate-200"/></div></div>)}</div>}
-function InfoRow({icon,label,value,theme}:{icon:any;label:string;value?:string;theme:SystemTheme}){return <div className="flex items-center gap-3 rounded-xl bg-slate-50 p-3 text-[13px] ring-1 ring-inset ring-slate-100"><span className={`grid size-8 shrink-0 place-items-center rounded-lg ${theme.iconBox} ${theme.icon}`}>{icon}</span><div className="min-w-0"><span className="block font-bold text-slate-500">{label}</span><span className="block truncate font-bold text-[#061426]">{value || "Não informado"}</span></div></div>}
-function LinkRow({icon,label,url,theme}:{icon:any;label:string;url?:string;theme:SystemTheme}){return <div className="flex items-center gap-3 rounded-xl bg-slate-50 p-3 text-[13px] ring-1 ring-inset ring-slate-100"><span className={`grid size-8 shrink-0 place-items-center rounded-lg ${theme.iconBox} ${theme.icon}`}>{icon}</span><div className="min-w-0"><span className="block font-bold text-slate-500">{label}</span>{url?<a href={safeUrl(url)} target="_blank" rel="noreferrer" className="block truncate font-bold text-[#061426] transition hover:opacity-70">{url}</a>:<span className="text-slate-400">Não informado</span>}</div></div>}
-function Modal({title,close,children}:{title:string;close:()=>void;children:any}){return <div className="fixed inset-0 z-50 grid place-items-center bg-slate-950/60 p-4"><div className="max-h-[92vh] w-full max-w-3xl overflow-auto rounded-2xl bg-white"><div className="sticky top-0 z-10 flex justify-between border-b bg-white px-7 py-5"><h3 className="text-xl font-semibold">{title}</h3><button onClick={close}><X/></button></div><div className="p-7">{children}</div></div></div>}
+function Stat({ icon, label, value, tone }: { icon: any; label: string; value: number; tone: string }) {
+  return <div className="flex items-center gap-3 rounded-xl border border-slate-200 bg-white px-4 py-3.5 shadow-sm mw-dark-card"><span className={`grid size-10 shrink-0 place-items-center rounded-lg ${tone}`}>{icon}</span><div><p className="text-[22px] font-bold leading-none tracking-tight text-[#0f1c2c] tabular-nums">{value}</p><p className="mt-1 text-[12px] font-medium text-slate-500">{label}</p></div></div>;
+}
+function SystemLogo({ item, size = "size-12" }: { item: ManagedSystem; size?: string }) {
+  const Icon = systemIcon(item); const tone = orgTone(item);
+  return <span className={`grid ${size} shrink-0 place-items-center overflow-hidden rounded-xl ring-1 ${item.logo_url ? "bg-white ring-slate-200" : `${tone.soft} ${tone.text} ${tone.ring}`}`}>
+    {item.logo_url ? <img src={item.logo_url} alt={`Logomarca de ${item.sistema}`} className="size-full object-contain p-1.5"/> : <Icon size={22} />}
+  </span>;
+}
+function infraChips(value?: string) {
+  return String(value || "").split(/\s*\+\s*|\s*,\s*/).map((x) => x.trim()).filter(Boolean);
+}
+function QuickLink({ href, title, icon }: { href?: string; title: string; icon: any }) {
+  if (!href) return null;
+  return <a href={safeUrl(href)} target="_blank" rel="noreferrer" title={title} aria-label={title} className="grid size-8 place-items-center rounded-lg border border-slate-200 text-slate-600 transition hover:border-slate-300 hover:bg-slate-50 hover:text-[#10243a]">{icon}</a>;
+}
+function SystemCard({ item, onEdit, onRemove, busy }: { item: ManagedSystem; onEdit: () => void; onRemove: () => void; busy: boolean }) {
+  const draft = item.id.startsWith("catalog:");
+  const tone = orgTone(item);
+  const pct = completeness(item);
+  const chips = infraChips(item.infraestrutura || (item.vercel_url ? "Vercel" : ""));
+  const hasLinks = item.github_url || item.supabase_url || item.vercel_url || item.drive_url;
+  return <article className="sys-card group flex flex-col overflow-hidden rounded-xl border border-slate-200 bg-white shadow-sm transition hover:border-slate-300 hover:shadow-md mw-dark-card">
+    <div className={`h-1 ${tone.dot}`} />
+    <div className="flex items-start gap-3 p-5 pb-4">
+      <SystemLogo item={item} />
+      <div className="min-w-0 flex-1">
+        <h3 className="truncate text-[15px] font-bold leading-snug text-[#0f1c2c]" title={item.sistema}>{item.sistema}</h3>
+        <p className="mt-0.5 truncate text-[12px] text-slate-500">{item.tipo_orgao} · {item.ambiente}</p>
+      </div>
+      <StatusPill item={item} />
+    </div>
+    <dl className="mx-5 divide-y divide-slate-100 rounded-lg border border-slate-100 text-[13px]">
+      <div className="flex items-center gap-3 px-3 py-2.5"><dt className="flex w-28 shrink-0 items-center gap-2 text-slate-500"><Globe2 size={14}/>Domínio</dt><dd className="min-w-0 flex-1 truncate font-medium">{item.dominio_url ? <a href={safeUrl(item.dominio_url)} target="_blank" rel="noreferrer" className="text-[#10243a] hover:underline">{item.dominio_url.replace(/^https?:\/\//, "")}</a> : <span className="text-slate-400">Não informado</span>}</dd></div>
+      <div className="flex items-center gap-3 px-3 py-2.5"><dt className="flex w-28 shrink-0 items-center gap-2 text-slate-500"><Server size={14}/>Infraestrutura</dt><dd className="flex min-w-0 flex-1 flex-wrap gap-1">{chips.length ? chips.map((c) => <span key={c} className="rounded-md bg-slate-100 px-1.5 py-0.5 text-[11px] font-semibold text-slate-700">{c}</span>) : <span className="text-slate-400">Não informado</span>}</dd></div>
+      {(item.provedor || item.servidor_endereco) && <div className="flex items-center gap-3 px-3 py-2.5"><dt className="flex w-28 shrink-0 items-center gap-2 text-slate-500"><Server size={14}/>Servidor</dt><dd className="min-w-0 flex-1 truncate font-medium">{[item.provedor, item.servidor_endereco, item.servidor_os].filter(Boolean).join(" · ")}</dd></div>}
+    </dl>
+    <div className="mx-5 mt-3 flex items-center gap-3">
+      <div className="min-w-0 flex-1">
+        <div className="flex justify-between text-[11px] font-medium text-slate-500"><span>Cadastro</span><span className="tabular-nums">{pct}%</span></div>
+        <div className="mt-1 h-1.5 overflow-hidden rounded-full bg-slate-100"><i className={`block h-full rounded-full ${pct >= 75 ? "bg-emerald-500" : pct >= 40 ? "bg-amber-500" : "bg-slate-400"}`} style={{ width: `${Math.max(4, pct)}%` }}/></div>
+      </div>
+      {hasLinks && <div className="flex gap-1.5">
+        <QuickLink href={item.github_url} title="Repositório GitHub" icon={<Github size={15}/>} />
+        <QuickLink href={supabaseDashboardUrl(item.supabase_url)} title="Painel Supabase" icon={<Database size={15}/>} />
+        <QuickLink href={item.vercel_url} title="Projeto Vercel" icon={<Triangle size={14}/>} />
+        <QuickLink href={item.drive_url} title="Pasta Google Drive" icon={<FolderOpen size={15}/>} />
+      </div>}
+    </div>
+    <details className="mx-5 mt-3 rounded-lg border border-slate-100 text-[13px]">
+      <summary className="cursor-pointer select-none px-3 py-2 font-semibold text-slate-600 hover:text-[#10243a]">Contas e projetos vinculados</summary>
+      <dl className="grid gap-2 px-3 pb-3 pt-1">
+        <TechnicalDetail label="Projeto Supabase" value={item.supabase_project} />
+        <TechnicalDetail label="Painel Supabase" value={supabaseDashboardUrl(item.supabase_url)} link />
+        <TechnicalDetail label="E-mail Supabase" value={item.supabase_email} />
+        <TechnicalDetail label="Repositório GitHub" value={item.github_url} link />
+        <TechnicalDetail label="E-mail Vercel" value={item.vercel_email} />
+        <TechnicalDetail label="Pasta Google Drive" value={item.drive_url} link />
+        <TechnicalDetail label="E-mail Google Drive" value={item.drive_email} />
+      </dl>
+    </details>
+    <div className="flex-1 min-h-4" />
+    <div className="flex items-center gap-2 border-t border-slate-100 p-4 pt-3">
+      {item.acesso_url
+        ? <a href={safeUrl(item.acesso_url)} target="_blank" rel="noreferrer" className="flex h-9 flex-1 items-center justify-center gap-2 rounded-lg bg-[#10243a] px-3 text-[13px] font-semibold text-white transition hover:bg-[#17324f]">Acessar sistema <ExternalLink size={14}/></a>
+        : <button type="button" onClick={onEdit} className="flex h-9 flex-1 items-center justify-center gap-2 rounded-lg border border-dashed border-slate-300 px-3 text-[13px] font-semibold text-slate-600 transition hover:border-slate-400 hover:text-[#10243a]">{draft ? "Completar cadastro" : "Informar link de acesso"}</button>}
+      <button onClick={onEdit} aria-label="Editar cadastro" title="Editar cadastro" className="grid size-9 place-items-center rounded-lg border border-slate-200 text-slate-600 transition hover:border-slate-300 hover:bg-slate-50"><Pencil size={15}/></button>
+      {!draft && <button onClick={onRemove} disabled={busy} aria-label="Excluir sistema" title="Excluir sistema" className="grid size-9 place-items-center rounded-lg border border-slate-200 text-slate-500 transition hover:border-rose-200 hover:bg-rose-50 hover:text-rose-700 disabled:opacity-50"><Trash2 size={15}/></button>}
+    </div>
+  </article>;
+}
+function SystemsTable({ rows, onEdit, onRemove, busyRow }: { rows: ManagedSystem[]; onEdit: (item: ManagedSystem) => void; onRemove: (id: string) => void; busyRow: string }) {
+  return <div className="overflow-x-auto rounded-xl border border-slate-200 bg-white shadow-sm mw-dark-card">
+    <table className="w-full min-w-[900px] text-left text-[13px]">
+      <thead className="bg-slate-50 text-[11px] uppercase tracking-wider text-slate-500"><tr><th className="px-4 py-3">Sistema</th><th className="px-4 py-3">Órgão</th><th className="px-4 py-3">Domínio</th><th className="px-4 py-3">Infraestrutura</th><th className="px-4 py-3">Status</th><th className="px-4 py-3 text-right">Ações</th></tr></thead>
+      <tbody className="divide-y divide-slate-100">{rows.map((item) => {
+        const draft = item.id.startsWith("catalog:");
+        return <tr key={item.id} className="hover:bg-slate-50">
+          <td className="px-4 py-3"><div className="flex items-center gap-3"><SystemLogo item={item} size="size-9" /><div className="min-w-0"><b className="block truncate font-semibold text-[#0f1c2c]">{item.sistema}</b><span className="text-[12px] text-slate-500">{item.ambiente}</span></div></div></td>
+          <td className="px-4 py-3"><span className="flex items-center gap-2"><i className={`size-2 shrink-0 rounded-full ${orgTone(item).dot}`}/><span className="truncate">{item.orgao}</span></span></td>
+          <td className="max-w-[220px] truncate px-4 py-3">{item.dominio_url ? <a href={safeUrl(item.dominio_url)} target="_blank" rel="noreferrer" className="hover:underline">{item.dominio_url.replace(/^https?:\/\//, "")}</a> : <span className="text-slate-400">—</span>}</td>
+          <td className="px-4 py-3"><div className="flex flex-wrap gap-1">{infraChips(item.infraestrutura).map((c) => <span key={c} className="rounded-md bg-slate-100 px-1.5 py-0.5 text-[11px] font-semibold text-slate-700">{c}</span>)}</div></td>
+          <td className="px-4 py-3"><StatusPill item={item} /></td>
+          <td className="px-4 py-3"><div className="flex justify-end gap-1.5">
+            {item.acesso_url && <a href={safeUrl(item.acesso_url)} target="_blank" rel="noreferrer" title="Acessar sistema" aria-label="Acessar sistema" className="grid size-8 place-items-center rounded-lg bg-[#10243a] text-white hover:bg-[#17324f]"><ExternalLink size={14}/></a>}
+            <button onClick={() => onEdit(item)} title={draft ? "Completar cadastro" : "Editar"} aria-label="Editar" className="grid size-8 place-items-center rounded-lg border border-slate-200 text-slate-600 hover:bg-slate-50"><Pencil size={14}/></button>
+            {!draft && <button onClick={() => onRemove(item.id)} disabled={busyRow === item.id} title="Excluir" aria-label="Excluir" className="grid size-8 place-items-center rounded-lg border border-slate-200 text-slate-500 hover:bg-rose-50 hover:text-rose-700 disabled:opacity-50"><Trash2 size={14}/></button>}
+          </div></td>
+        </tr>;
+      })}</tbody>
+    </table>
+  </div>;
+}
+function Modal({title,close,children}:{title:string;close:()=>void;children:any}){return <div className="fixed inset-0 z-50 grid place-items-center bg-slate-950/60 p-4" role="dialog" aria-modal="true" aria-label={title}><div className="max-h-[92vh] w-full max-w-3xl overflow-auto rounded-2xl bg-white shadow-2xl mw-dark-card"><div className="sticky top-0 z-10 flex items-center justify-between border-b border-slate-200 bg-white px-6 py-4 mw-dark-card"><div><h3 className="text-lg font-bold text-[#0f1c2c]">{title}</h3><p className="text-[12px] text-slate-500">Dados de acesso, infraestrutura e contas vinculadas ao sistema.</p></div><button onClick={close} aria-label="Fechar" className="grid size-9 place-items-center rounded-lg text-slate-500 hover:bg-slate-100"><X size={19}/></button></div><div className="p-6">{children}</div></div></div>}
 function Field({label,children,wide}:{label:string;children:any;wide?:boolean}){return <label className={`text-sm font-bold text-slate-600 ${wide?"sm:col-span-2":""}`}>{label}{children}</label>}

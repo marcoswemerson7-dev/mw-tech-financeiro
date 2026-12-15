@@ -257,3 +257,17 @@ html.mw-dark .mw-finance-dashboard .mw-dark-card :is(a,button):focus-visible{out
   html.mw-dark main .report-meta { background: transparent !important; }
   html.mw-dark [class*="text-[#7c4527"] { color: #e0a27c !important; }
 }
+@media screen {
+  /* Regras [class*="bg-*-50"] também capturavam tons 500 (ex.: bg-amber-500). Restaura as cores sólidas. */
+  html.mw-dark main .bg-emerald-500 { background-color: #10b981 !important; }
+  html.mw-dark main .bg-amber-500 { background-color: #f59e0b !important; }
+  html.mw-dark main .bg-rose-500 { background-color: #f43f5e !important; }
+  html.mw-dark main :is(.bg-violet-50, .bg-sky-50, .bg-blue-50) { background-color: var(--mw-card-2) !important; }
+  html.mw-dark main [class*="ring-violet-1"], html.mw-dark main [class*="ring-sky-1"], html.mw-dark main [class*="ring-emerald-1"], html.mw-dark main [class*="ring-amber-1"] { --tw-ring-color: var(--mw-border) !important; }
+  html.mw-dark main .text-violet-700 { color: #c4b5fd !important; }
+  html.mw-dark main .text-sky-700 { color: #7dd3fc !important; }
+  html.mw-dark main .sys-status { background-color: var(--mw-card-2) !important; }
+  html.mw-dark main .sys-status--ativo { color: #69e9b9 !important; }
+  html.mw-dark main .sys-status--implantacao { color: #ffd18c !important; }
+  html.mw-dark main .sys-status--suspenso { color: #ff92a5 !important; }
+}
