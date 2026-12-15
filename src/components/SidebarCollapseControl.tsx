@@ -69,7 +69,7 @@ export default function SidebarCollapseControl() {
     <button
       type="button"
       onClick={() => setCollapsed((value) => !value)}
-      className="absolute bottom-3 right-3 z-50 hidden size-9 place-items-center rounded-xl border border-white/15 bg-white/10 text-white shadow-[0_8px_20px_rgba(0,0,0,.20)] backdrop-blur-sm transition hover:bg-white/20 lg:grid"
+      className="absolute right-3 top-1/2 z-50 -translate-y-1/2 hidden size-9 place-items-center rounded-lg border border-white/10 bg-white/[.06] text-slate-200 transition hover:bg-white/[.12] hover:text-white lg:grid"
       title={collapsed ? "Expandir menu lateral" : "Recolher menu lateral"}
       aria-label={collapsed ? "Expandir menu lateral" : "Recolher menu lateral"}
     >
@@ -85,10 +85,8 @@ export default function SidebarCollapseControl() {
             min-height: 112px !important;
             padding-left: 8px !important;
             padding-right: 8px !important;
-          }
-          body.mw-sidebar-collapsed aside.fixed.inset-y-0.left-0 > div:first-child img {
-            width: 68px !important;
-            height: 82px !important;
+            align-items: flex-start !important;
+            padding-top: 18px !important;
           }
           body.mw-sidebar-collapsed aside.fixed.inset-y-0.left-0 nav > div > button {
             justify-content: center !important;
@@ -120,9 +118,6 @@ export default function SidebarCollapseControl() {
           body.mw-sidebar-collapsed aside.fixed.inset-y-0.left-0 nav > div > div:nth-child(2) {
             display: none !important;
           }
-          body.mw-sidebar-collapsed aside.fixed.inset-y-0.left-0 > div:nth-last-of-type(1) {
-            display: none !important;
-          }
           body.mw-sidebar-collapsed aside.fixed.inset-y-0.left-0 > button:last-child {
             justify-content: center !important;
             font-size: 0 !important;
@@ -130,8 +125,11 @@ export default function SidebarCollapseControl() {
             padding-right: 0 !important;
           }
           body.mw-sidebar-collapsed aside.fixed.inset-y-0.left-0 > div:first-child button[aria-label*="menu lateral"] {
-            bottom: 8px !important;
-            right: 8px !important;
+            top: auto !important;
+            bottom: 10px !important;
+            left: 50% !important;
+            right: auto !important;
+            translate: -50% 0 !important;
             width: 32px !important;
             height: 32px !important;
           }

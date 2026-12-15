@@ -456,7 +456,7 @@ export default function SupportCenter() {
     <div className="mx-auto flex w-full max-w-[1840px] flex-col gap-3 text-slate-900 xl:h-[calc(100dvh-92px)] xl:min-h-0">
       <section className="flex shrink-0 flex-col gap-2 rounded-[20px] border border-slate-200 bg-white px-4 py-2.5 shadow-sm sm:px-5 lg:flex-row lg:items-center lg:justify-between">
         <div className="flex items-center gap-4">
-          <div className="grid size-10 shrink-0 place-items-center rounded-xl bg-[#082743] text-[#f0b83f] shadow-sm sm:size-12"><Headphones size={24} /></div>
+          <div className="grid size-10 shrink-0 place-items-center rounded-xl bg-[#082743] text-mw-accent shadow-sm sm:size-12"><Headphones size={24} /></div>
           <div>
             <h1 className="text-[22px] font-semibold leading-tight tracking-[-0.03em] text-[#07182d] sm:text-[24px]">Central de Suporte</h1>
             <p className="mt-0.5 text-[12px] font-medium text-slate-500 sm:text-[13px]">Atendimento técnico e operacional dos sistemas atendidos.</p>
@@ -479,7 +479,7 @@ export default function SupportCenter() {
           <div className="shrink-0 border-b border-slate-200 bg-white px-3 py-2.5">
             <div className="flex items-center justify-between gap-2">
               <div className="flex min-w-0 items-center gap-2.5">
-                <div className="grid size-9 shrink-0 place-items-center rounded-xl bg-[#082743] text-[#f0b83f] shadow-sm">
+                <div className="grid size-9 shrink-0 place-items-center rounded-xl bg-[#082743] text-mw-accent shadow-sm">
                   <Headphones size={16} />
                 </div>
                 <div className="min-w-0">
@@ -717,7 +717,7 @@ export default function SupportCenter() {
                           {staff && (
                             message.sender_avatar_url || staffIdentity.avatarUrl
                               ? <img src={message.sender_avatar_url || staffIdentity.avatarUrl} alt={message.sender_name || staffIdentity.name} className="size-8 shrink-0 rounded-full border border-blue-200 object-cover" />
-                              : <div className="grid size-8 shrink-0 place-items-center rounded-full bg-[#07182d] text-[10px] font-semibold text-[#f0b83f]">{initials(message.sender_name || staffIdentity.name)}</div>
+                              : <div className="grid size-8 shrink-0 place-items-center rounded-full bg-[#07182d] text-[10px] font-semibold text-mw-accent">{initials(message.sender_name || staffIdentity.name)}</div>
                           )}
                         </div>
                       );

@@ -91,7 +91,7 @@ export default function Dashboard() {
       <section className="relative overflow-hidden rounded-2xl border border-slate-200/90 bg-white mw-dark-card px-5 py-4 shadow-[0_8px_26px_rgba(15,23,42,.045)] sm:px-7">
         <div className="relative grid gap-4 xl:grid-cols-[1.3fr_.72fr_.65fr] xl:items-center">
           <div>
-            <p className="text-[11px] font-semibold uppercase tracking-[.18em] text-[#b98222]">MW TECH Control</p>
+            <p className="text-[11px] font-semibold uppercase tracking-[.18em] text-mw-accent-strong">MW TECH Control</p>
             <h1 className="mt-1 text-[28px] font-semibold tracking-[-.025em] text-[#0b2239] sm:text-[32px]">Painel executivo</h1>
             <p className="mt-1 text-[13px] text-slate-500">Indicadores essenciais da operação, reunidos em um só lugar.</p>
           </div>
@@ -264,10 +264,10 @@ function DriveCard({ data, loading, error, refresh }: { data: DriveStorageUsage 
             <p className="text-[30px] font-semibold tracking-[-.03em]">{pct.toFixed(1)}%</p>
             <p className="pb-1 text-[10px] text-slate-300">{Number(data?.usedGb || 0).toFixed(2)} GB de {Number(data?.totalGb || 0).toFixed(0)} GB</p>
           </div>
-          <div className="mt-3 h-2 overflow-hidden rounded-full bg-white mw-dark-card/15"><div className="h-full rounded-full bg-[#c5a063]" style={{ width: `${pct}%` }} /></div>
+          <div className="mt-3 h-2 overflow-hidden rounded-full bg-white/15"><div className="h-full rounded-full bg-mw-accent" style={{ width: `${pct}%` }} /></div>
           <div className="mt-4 grid grid-cols-2 gap-2">
-            <div className="rounded-lg bg-white mw-dark-card/[.07] px-3 py-2.5"><p className="text-[10px] text-slate-300">Disponível</p><p className="mt-1 text-[13px] font-semibold">{Number(data?.availableGb || 0).toFixed(2)} GB</p></div>
-            <div className="rounded-lg bg-white mw-dark-card/[.07] px-3 py-2.5"><p className="text-[10px] text-slate-300">Plano</p><p className="mt-1 text-[13px] font-semibold">{Number(data?.totalGb || 0).toFixed(0)} GB</p></div>
+            <div className="rounded-lg bg-white/[.07] px-3 py-2.5"><p className="text-[10px] text-slate-300">Disponível</p><p className="mt-1 text-[13px] font-semibold">{Number(data?.availableGb || 0).toFixed(2)} GB</p></div>
+            <div className="rounded-lg bg-white/[.07] px-3 py-2.5"><p className="text-[10px] text-slate-300">Plano</p><p className="mt-1 text-[13px] font-semibold">{Number(data?.totalGb || 0).toFixed(0)} GB</p></div>
           </div>
         </div>
 

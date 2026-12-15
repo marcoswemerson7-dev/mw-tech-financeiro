@@ -157,7 +157,7 @@ export default function RemoteAccess() {
       <section className="rounded-2xl border border-slate-200 bg-white px-5 py-4 shadow-sm sm:px-6">
         <div className="flex flex-col gap-4 lg:flex-row lg:items-center lg:justify-between">
           <div>
-            <p className="flex items-center gap-2 text-[11px] font-semibold uppercase tracking-[.18em] text-[#b98222]"><Monitor size={15}/> MW TECH Control</p>
+            <p className="flex items-center gap-2 text-[11px] font-semibold uppercase tracking-[.18em] text-mw-accent-strong"><Monitor size={15}/> MW TECH Control</p>
             <h1 className="mt-1 text-[28px] font-semibold tracking-[-.025em] text-[#0b2239] sm:text-[32px]">Acesso remoto · AnyDesk</h1>
             <p className="mt-1.5 max-w-3xl text-[13px] text-slate-500">Gerencie os computadores por órgão, setor e responsável em uma visão simples e organizada.</p>
           </div>

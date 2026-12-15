@@ -472,7 +472,7 @@ function MovementDetails({ movement, close }: { movement: Movement; close: () =>
       <section className="w-full max-w-2xl overflow-hidden rounded-2xl bg-white shadow-2xl">
         <div className="flex items-start justify-between border-b px-7 py-6">
           <div>
-            <p className="text-xs font-semibold uppercase tracking-[0.16em] text-[#c78b35]">Detalhes da movimentação</p>
+            <p className="text-xs font-semibold uppercase tracking-[0.16em] text-mw-accent-strong">Detalhes da movimentação</p>
             <h3 id="movement-details-title" className="mt-1 text-2xl font-bold text-[#0b1d3a]">{parsed.description}</h3>
           </div>
           <button type="button" onClick={close} className="rounded-xl p-2 hover:bg-slate-100" aria-label="Fechar detalhes"><X /></button>

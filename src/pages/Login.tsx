@@ -43,9 +43,7 @@ export default function Login() {
     <main className="relative grid min-h-screen place-items-center overflow-hidden bg-[#f4f7fb] p-4 sm:p-6">
       <section className="relative w-full max-w-[440px]">
         <div className="mb-5 flex justify-center">
-          <div className="grid size-24 place-items-center overflow-hidden rounded-[24px] bg-[#06192d] shadow-sm">
-            <img src="/mw-tech-logo.png" alt="MW TECH" className="h-[78px] w-[78px] object-contain" />
-          </div>
+          <img src="/mw-tech-logo-horizontal-transparent.png" alt="MW TECH Sistemas e Soluções Digitais" className="mw-logo-horizontal h-14 w-auto" />
         </div>
 
         <form

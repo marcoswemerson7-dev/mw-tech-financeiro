@@ -261,7 +261,7 @@ function CashMetric({ title, value, hint, icon, tone, href }: {
     green: { icon: "bg-emerald-50 text-emerald-600", value: "text-emerald-700" },
     red: { icon: "bg-rose-50 text-rose-600", value: "text-rose-700" },
     orange: { icon: "bg-amber-50 text-amber-600", value: "text-[#061426]" },
-    gold: { icon: "bg-white/10 text-[#f5c75b]", value: "text-[#f5c75b]" },
+    gold: { icon: "bg-white/10 text-mw-accent", value: "text-mw-accent" },
   }[tone];
   return (
     <Link to={href} className={`group flex min-w-0 items-start gap-4 rounded-2xl border p-5 shadow-sm transition hover:-translate-y-0.5 hover:shadow-md ${tone === "gold" ? "border-[#17375f] bg-[#061426] text-white" : "border-slate-200 bg-white text-[#061426]"}`}>
@@ -333,7 +333,7 @@ function AccountSummary({
           </b>
         </div>
       </div>
-      <ArrowRight size={17} className={featured ? "text-[#f5c75b]" : "text-slate-400"} />
+      <ArrowRight size={17} className={featured ? "text-mw-accent" : "text-slate-400"} />
     </Link>
   );
 }

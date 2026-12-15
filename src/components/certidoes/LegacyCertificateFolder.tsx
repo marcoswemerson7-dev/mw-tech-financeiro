@@ -174,7 +174,7 @@ export default function LegacyCertificateFolder() {
           <div className="flex gap-2">
             <label className="relative min-w-0 flex-1 md:w-72">
               <Search size={16} className="absolute left-3 top-1/2 -translate-y-1/2 text-slate-400"/>
-              <input value={search} onChange={(event) => setSearch(event.target.value)} placeholder="Buscar certidão..." className="w-full rounded-xl border border-slate-200 bg-slate-50 py-2.5 pl-9 pr-3 text-sm outline-none focus:border-[#d8a338]"/>
+              <input value={search} onChange={(event) => setSearch(event.target.value)} placeholder="Buscar certidão..." className="w-full rounded-xl border border-slate-200 bg-slate-50 py-2.5 pl-9 pr-3 text-sm outline-none focus:border-mw-accent-strong"/>
             </label>
             <button onClick={() => void load()} disabled={busy} title="Atualizar" className="grid size-10 shrink-0 place-items-center rounded-xl border border-slate-200 text-slate-600 transition hover:bg-slate-50 disabled:opacity-50"><RefreshCw size={17} className={busy ? "animate-spin" : ""}/></button>
           </div>
@@ -238,7 +238,7 @@ export default function LegacyCertificateFolder() {
               </label>
               <label className="text-sm font-bold text-slate-600 md:col-span-2">PDF da certidão
                 <span className="mt-2 flex items-center gap-3 rounded-xl border border-dashed border-slate-300 bg-slate-50 p-4">
-                  <UploadCloud size={20} className="text-[#c99125]"/>
+                  <UploadCloud size={20} className="text-mw-accent-strong"/>
                   <input type="file" accept="application/pdf,.pdf" onChange={(event) => setFile(event.target.files?.[0] || null)} className="min-w-0 flex-1 text-xs"/>
                 </span>
                 {editing?.arquivo_url && !file && <span className="mt-1 block text-xs font-semibold text-emerald-600">PDF atual será mantido.</span>}

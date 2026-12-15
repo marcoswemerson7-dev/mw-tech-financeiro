@@ -252,13 +252,13 @@ export function StatCard({
         <div className="relative flex items-start justify-between gap-5">
           <div className="min-w-0">
             <p className="text-[15px] font-bold text-blue-100">{title}</p>
-            <strong className="mt-3 block break-words text-[34px] font-semibold leading-tight tracking-[-0.02em] text-[#f5c75b]">
+            <strong className="mt-3 block break-words text-[34px] font-semibold leading-tight tracking-[-0.02em] text-mw-accent">
               {value}
             </strong>
             {hint ? <p className="mt-3 text-[13px] text-blue-100">{hint}</p> : null}
           </div>
           {icon ? (
-            <span className="grid size-14 shrink-0 place-items-center rounded-2xl border border-[#e8ac35]/30 bg-white/10 text-[#f5c75b]">
+            <span className="grid size-14 shrink-0 place-items-center rounded-2xl border border-[#e8ac35]/30 bg-white/10 text-mw-accent">
               {icon}
             </span>
           ) : null}

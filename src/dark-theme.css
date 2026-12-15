@@ -1,10 +1,7 @@
-/* MW TECH Control - Dark profundo (somente interface; impressão preservada). */
+/* MW TECH Control - Dark profundo (somente interface; impressão preservada).
+   Os tokens do modo escuro (--mw-bg, --mw-card, --mw-text...) ficam em src/theme.css.
+   Este arquivo só remapeia classes Tailwind fixas das telas para esses tokens. */
 @media screen {
-  html.mw-dark {
-    color-scheme: dark;
-    --mw-bg:#080e15; --mw-card:#111c26; --mw-card-2:#172632;
-    --mw-border:#283a49; --mw-text:#f0f6fb; --mw-muted:#b2c4d2;
-  }
   html.mw-dark,
   html.mw-dark body,
   html.mw-dark #root,
@@ -15,8 +12,6 @@
     background-color:var(--mw-bg)!important;
     color:var(--mw-text)!important;
   }
-  html.mw-dark aside.fixed.inset-y-0.left-0,
-  html.mw-dark header.sticky.top-0 {background-color:#0d263a!important}
   /* Seletores de classes Tailwind: classes arbitrárias incluem colchetes no nome real.
      Evitar regras para todos os buttons/spans, que destroem ícones de status. */
   html.mw-dark main .bg-white,
@@ -79,7 +74,6 @@
   html.mw-dark main [class*="text-gray-400"] {color:var(--mw-muted)!important}
   html.mw-dark main [class*="text-blue-600"],
   html.mw-dark main [class*="text-blue-700"] {color:#8fc9ff!important}
-  html.mw-dark main [class*="text-[#b98222"] {color:#edb85d!important}
   html.mw-dark main [class*="text-emerald-600"],
   html.mw-dark main [class*="text-green-600"] {color:#69e9b9!important}
   html.mw-dark main [class*="text-rose-600"],
@@ -92,7 +86,7 @@
   }
   html.mw-dark main :is(input,textarea)::placeholder {color:#a0b2c2!important;opacity:1}
   html.mw-dark main :is(input,select,textarea):focus-visible,
-  html.mw-dark main :is(button,a):focus-visible {outline:2px solid #e0aa38!important;outline-offset:2px}
+  html.mw-dark main :is(button,a):focus-visible {outline:2px solid var(--mw-accent)!important;outline-offset:2px}
   html.mw-dark main [class*="divide-slate-"]>:not([hidden])~:not([hidden]) {border-color:var(--mw-border)!important}
   html.mw-dark main :is(table,thead,tbody,tr,td,th){border-color:var(--mw-border)!important}
   html.mw-dark main th{background-color:#1a2b38!important;color:#e3edf5!important}
@@ -139,20 +133,12 @@ html.mw-dark .mw-finance-dashboard :is(h1,h2,h3,p,b,strong,small,span,a)[class*=
 html.mw-dark .mw-finance-dashboard [class*="text-slate-500"],
 html.mw-dark .mw-finance-dashboard [class*="text-slate-400"]{color:#b6c8d5!important}
 html.mw-dark .mw-finance-dashboard [class*="text-[#245477"]{color:#9ed1ff!important}
-html.mw-dark .mw-finance-dashboard .mw-dark-card :is(a,button):focus-visible{outline:2px solid #d7a23a!important;outline-offset:2px}
+html.mw-dark .mw-finance-dashboard .mw-dark-card :is(a,button):focus-visible{outline:2px solid var(--mw-accent)!important;outline-offset:2px}
 }
 
 /* Refinamento de contraste do painel executivo: 2026-11-16.
    Somente interface escura; a aparência clara e os PDFs não são afetados. */
 @media screen {
-  html.mw-dark {
-    --mw-bg:#090f18;
-    --mw-card:#131f2c;
-    --mw-card-2:#1b2d3d;
-    --mw-border:#30465a;
-    --mw-text:#eef5fb;
-    --mw-muted:#acbfd0;
-  }
   html.mw-dark .mw-finance-dashboard {
     color:var(--mw-text);
   }
@@ -208,7 +194,7 @@ html.mw-dark .mw-finance-dashboard .mw-dark-card :is(a,button):focus-visible{out
     color:#eef5fb!important;
   }
   html.mw-dark .mw-finance-dashboard :is(a,button):focus-visible {
-    outline:2px solid #e5b45d!important;
+    outline:2px solid var(--mw-accent)!important;
     outline-offset:2px;
   }
 }
