@@ -67,7 +67,7 @@ export default function CentralSistemas() {
       <div className="mx-auto flex min-h-[92px] max-w-7xl flex-wrap items-center justify-between gap-x-6 gap-y-3 px-5 py-4 sm:px-8">
         <div className="flex min-w-0 items-center gap-4">
           <div className="grid size-14 shrink-0 place-items-center rounded-2xl border border-white/15 bg-white/10">
-            <img src="/mw-tech-logo.png" alt="MW TECH" className="size-12 object-contain" />
+            <img src="/mw-tech-symbol.png" alt="MW TECH" className="size-9 object-contain" />
           </div>
           <div className="min-w-0">
             <div className="text-[11px] font-bold uppercase tracking-[.19em] text-[#e7bd7b]">MW TECH SISTEMAS LTDA</div>

@@ -53,7 +53,7 @@ export default function IncidentNotifier(){
             const top=critical[0]||fresh[0];
             new Notification(critical.length? "Incidente crítico · MW TECH":"Novo alerta · MW TECH",{
               body:`${top.systemLabel}: ${top.title}`,
-              icon:"/mw-tech-logo.png",
+              icon:"/mw-tech-symbol.png",
             });
           }
         }

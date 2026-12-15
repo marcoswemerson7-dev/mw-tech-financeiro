@@ -103,11 +103,11 @@ export default function ProjectsCode() {
         <div className="border-b border-slate-100 bg-gradient-to-r from-[#071d35] via-[#0a3155] to-[#082743] px-6 py-7 text-white sm:px-8">
           <div className="flex flex-col gap-5 lg:flex-row lg:items-center lg:justify-between">
             <div className="flex items-start gap-4">
-              <span className="grid size-14 shrink-0 place-items-center rounded-2xl border border-white/10 bg-white/10 text-[#f5c75b] shadow-inner">
+              <span className="grid size-14 shrink-0 place-items-center rounded-2xl border border-white/10 bg-white/10 text-mw-accent shadow-inner">
                 <Code2 size={28} />
               </span>
               <div>
-                <p className="text-xs font-semibold uppercase tracking-[0.18em] text-[#f5c75b]">MW TECH Control</p>
+                <p className="text-xs font-semibold uppercase tracking-[0.18em] text-mw-accent">MW TECH Control</p>
                 <h1 className="mt-1 text-2xl font-semibold sm:text-3xl">Projetos / Código</h1>
                 <p className="mt-2 max-w-2xl text-sm leading-6 text-slate-200">
                   Centralize os repositórios da MW TECH e abra o código diretamente nas suas ferramentas de desenvolvimento.
@@ -125,7 +125,7 @@ export default function ProjectsCode() {
           <article className="overflow-hidden rounded-2xl border border-slate-200 bg-[#fbfcfe] shadow-sm">
             <div className="flex flex-col gap-5 border-b border-slate-200 bg-white p-5 sm:flex-row sm:items-start sm:justify-between sm:p-6">
               <div className="flex min-w-0 items-start gap-4">
-                <span className="grid size-12 shrink-0 place-items-center rounded-xl bg-[#07182d] text-[#f0b83f]">
+                <span className="grid size-12 shrink-0 place-items-center rounded-xl bg-[#07182d] text-mw-accent">
                   <Github size={24} />
                 </span>
                 <div className="min-w-0">
@@ -153,7 +153,7 @@ export default function ProjectsCode() {
 
                 <div className="rounded-xl border border-slate-200 bg-white p-4">
                   <div className="flex items-center gap-2 text-sm font-semibold text-[#07182d]">
-                    <FolderOpen size={17} className="text-[#c99125]" />
+                    <FolderOpen size={17} className="text-mw-accent-strong" />
                     Pasta local do projeto
                   </div>
                   <p className="mt-1 text-xs leading-5 text-slate-500">

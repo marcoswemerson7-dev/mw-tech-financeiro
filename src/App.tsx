@@ -96,7 +96,7 @@ class AppErrorBoundary extends Component<{ children: ReactNode }, { hasError: bo
     return (
       <div className="grid min-h-screen place-items-center bg-[#f3f6fa] p-5">
         <div className="w-full max-w-lg rounded-[28px] border border-slate-200 bg-white p-7 text-center shadow-[0_20px_60px_rgba(7,24,45,.12)]">
-          <img src="/mw-tech-logo.png" alt="MW TECH" className="mx-auto h-24 w-40 object-contain" />
+          <img src="/mw-tech-logo-horizontal-transparent.png" alt="MW TECH" className="mw-logo-horizontal mx-auto h-12 w-auto" />
           <h1 className="mt-4 text-2xl font-black text-[#07182d]">A tela encontrou um erro temporário</h1>
           <p className="mt-2 text-sm leading-6 text-slate-500">
             Seus dados não foram apagados. O sistema pode ter recebido uma atualização ou falhado ao carregar um módulo.

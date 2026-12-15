@@ -1,0 +1,644 @@
+/* ==========================================================================
+   MW TECH Control — Design system central
+   --------------------------------------------------------------------------
+   Fonte única de verdade para tipografia, cores, espaçamentos, raios, sombras
+   e componentes base (cards, botões, campos, tabelas, badges).
+
+   Organização:
+     1. Tokens de tema do Tailwind (@theme)  → utilitários como font-sans,
+        rounded-xl, bg-mw-navy-900, text-mw-accent etc.
+     2. Tokens CSS (:root)                   → variáveis --mw-* usadas aqui
+        e em qualquer CSS de página.
+     3. Tokens do modo escuro (html.mw-dark)
+     4. Base (elementos HTML)
+     5. Estrutura do app (sidebar, topo, área principal)
+     6. Componentes (.mw-card, .mw-btn, .input, .mw-badge, tabelas)
+     7. Normalização das telas existentes (classes Tailwind legadas)
+
+   Regras para novas telas: use os tokens --mw-* ou as classes .mw-*;
+   não crie novas folhas "override" com !important.
+   Impressão/relatórios ficam em index.css e não dependem deste arquivo.
+   ========================================================================== */
+
+/* 1. Tokens do Tailwind -------------------------------------------------- */
+@theme {
+  --font-sans: "Inter", "Segoe UI", system-ui, -apple-system, sans-serif;
+  --font-mono: "JetBrains Mono", ui-monospace, "SFMono-Regular", Menlo, monospace;
+
+  /* Raios: escala mais contida e consistente em todo o sistema */
+  --radius-md: 6px;
+  --radius-lg: 8px;
+  --radius-xl: 10px;
+  --radius-2xl: 12px;
+  --radius-3xl: 16px;
+
+  /* Paleta da marca (derivada das logos MW TECH) */
+  --color-mw-navy-950: #0a1828;
+  --color-mw-navy-900: #10243a;
+  --color-mw-navy-800: #17324f;
+  --color-mw-navy-700: #224466;
+  --color-mw-accent: #d08a63;
+  --color-mw-accent-strong: #a2603b;
+  --color-mw-accent-soft: #f8ece4;
+  --color-mw-surface: #ffffff;
+  --color-mw-canvas: #f4f6f9;
+  --color-mw-border: #e2e8f0;
+  --color-mw-ink: #0f1c2c;
+  --color-mw-muted: #64748b;
+}
+
+/* 2. Tokens CSS ---------------------------------------------------------- */
+:root {
+  /* Tipografia */
+  --mw-font-sans: var(--font-sans);
+  --mw-font-mono: var(--font-mono);
+  --mw-text-2xs: 11px;
+  --mw-text-xs: 12px;
+  --mw-text-sm: 13px;
+  --mw-text-base: 14px;
+  --mw-text-md: 16px;
+  --mw-text-lg: 18px;
+  --mw-text-xl: 22px;
+  --mw-text-2xl: 28px;
+  --mw-weight-regular: 400;
+  --mw-weight-medium: 500;
+  --mw-weight-semibold: 600;
+  --mw-weight-bold: 700;
+  --mw-leading-tight: 1.2;
+  --mw-leading-normal: 1.5;
+  --mw-tracking-tight: -0.015em;
+  --mw-tracking-eyebrow: 0.14em;
+
+  /* Espaçamentos (escala de 4px) */
+  --mw-space-1: 4px;
+  --mw-space-2: 8px;
+  --mw-space-3: 12px;
+  --mw-space-4: 16px;
+  --mw-space-5: 20px;
+  --mw-space-6: 24px;
+  --mw-space-8: 32px;
+  --mw-space-10: 40px;
+  --mw-space-12: 48px;
+
+  /* Raios */
+  --mw-radius-sm: 6px;
+  --mw-radius-md: 8px;
+  --mw-radius-lg: 12px;
+  --mw-radius-xl: 16px;
+  --mw-radius-full: 999px;
+
+  /* Marca */
+  --mw-navy-950: var(--color-mw-navy-950);
+  --mw-navy-900: var(--color-mw-navy-900);
+  --mw-navy-800: var(--color-mw-navy-800);
+  --mw-navy-700: var(--color-mw-navy-700);
+  --mw-accent: var(--color-mw-accent);              /* cobre da logo — sobre fundos escuros */
+  --mw-accent-strong: var(--color-mw-accent-strong); /* cobre para texto sobre fundo claro (AA) */
+  --mw-accent-soft: var(--color-mw-accent-soft);
+
+  /* Superfícies e texto (tema claro) */
+  --mw-bg: var(--color-mw-canvas);
+  --mw-card: var(--color-mw-surface);
+  --mw-card-2: #f8fafc;
+  --mw-border: var(--color-mw-border);
+  --mw-border-strong: #cbd5e1;
+  --mw-text: var(--color-mw-ink);
+  --mw-text-2: #334155;
+  --mw-muted: var(--color-mw-muted);
+  --mw-placeholder: #94a3b8;
+
+  /* Estrutura (sidebar e topo) */
+  --mw-chrome-bg: var(--mw-navy-900);
+  --mw-chrome-border: rgba(255, 255, 255, 0.08);
+  --mw-chrome-text: #e2e8f0;
+  --mw-chrome-muted: #94a3b8;
+  --mw-chrome-hover: rgba(255, 255, 255, 0.06);
+  --mw-chrome-active: rgba(208, 138, 99, 0.14);
+  --mw-sidebar-width: 254px;
+  --mw-header-height: 64px;
+
+  /* Estados */
+  --mw-success: #15803d;
+  --mw-success-soft: #ecfdf3;
+  --mw-warning: #b45309;
+  --mw-warning-soft: #fffbeb;
+  --mw-danger: #be123c;
+  --mw-danger-soft: #fff1f2;
+  --mw-info: #1d4ed8;
+  --mw-info-soft: #eff6ff;
+
+  /* Elevação */
+  --mw-shadow-xs: 0 1px 2px rgba(15, 28, 44, 0.04);
+  --mw-shadow-sm: 0 1px 3px rgba(15, 28, 44, 0.06), 0 1px 2px rgba(15, 28, 44, 0.03);
+  --mw-shadow-md: 0 4px 12px rgba(15, 28, 44, 0.08);
+  --mw-shadow-lg: 0 16px 40px rgba(15, 28, 44, 0.16);
+
+  /* Foco e movimento */
+  --mw-focus-ring: 0 0 0 3px rgba(208, 138, 99, 0.28);
+  --mw-focus-outline: 2px solid var(--mw-accent);
+  --mw-transition: 150ms ease;
+
+  /* Legado: nomes antigos ainda usados por CSS de páginas */
+  --mw-gold: var(--mw-accent);
+  --mw-navy: var(--mw-navy-900);
+  --mw-ink: var(--mw-text);
+  --mw-surface: var(--mw-bg);
+
+  color-scheme: light;
+}
+
+/* 3. Modo escuro (somente tela) ------------------------------------------ */
+@media screen {
+  html.mw-dark {
+    color-scheme: dark;
+    --mw-bg: #090f18;
+    --mw-card: #131f2c;
+    --mw-card-2: #1b2d3d;
+    --mw-border: #30465a;
+    --mw-border-strong: #3b5262;
+    --mw-text: #eef5fb;
+    --mw-text-2: #d3e0eb;
+    --mw-muted: #acbfd0;
+    --mw-placeholder: #a0b2c2;
+    --mw-chrome-bg: #0d1d2d;
+    --mw-chrome-border: rgba(255, 255, 255, 0.06);
+    --color-mw-accent-strong: #e0a27c;
+    --color-mw-accent-soft: #3a2a20;
+    --mw-shadow-sm: 0 1px 3px rgba(0, 0, 0, 0.3);
+    --mw-shadow-md: 0 5px 24px rgba(0, 0, 0, 0.25);
+  }
+}
+
+/* 4. Base ---------------------------------------------------------------- */
+@layer base {
+html {
+  background: var(--mw-bg);
+}
+
+body {
+  margin: 0;
+  background: var(--mw-bg);
+  color: var(--mw-text);
+  font-family: var(--mw-font-sans);
+  font-size: var(--mw-text-base);
+  line-height: var(--mw-leading-normal);
+  font-feature-settings: "cv11", "ss01", "tnum";
+  /* Inter tem altura-x grande; o ajuste mantém a densidade em que as telas
+     foram desenhadas (evita quebras de linha em filtros e tabelas). */
+  font-size-adjust: 0.5;
+  font-synthesis: none;
+  text-rendering: optimizeLegibility;
+  -webkit-font-smoothing: antialiased;
+  -moz-osx-font-smoothing: grayscale;
+}
+
+* {
+  box-sizing: border-box;
+}
+
+h1, h2, h3, h4 {
+  color: inherit;
+  letter-spacing: var(--mw-tracking-tight);
+  text-wrap: balance;
+}
+
+table {
+  border-collapse: separate;
+  border-spacing: 0;
+}
+
+th {
+  font-weight: var(--mw-weight-semibold);
+}
+
+button, input, select, textarea {
+  font: inherit;
+}
+
+button {
+  cursor: pointer;
+}
+
+input, select, textarea {
+  color: var(--mw-text);
+}
+
+::placeholder {
+  color: var(--mw-placeholder);
+}
+
+::selection {
+  background: rgba(208, 138, 99, 0.25);
+}
+
+:is(button, a, input, select, textarea, [tabindex]):focus-visible {
+  outline: var(--mw-focus-outline);
+  outline-offset: 2px;
+}
+
+* {
+  scrollbar-width: thin;
+  scrollbar-color: #bdc8d6 transparent;
+}
+*::-webkit-scrollbar { width: 8px; height: 8px; }
+*::-webkit-scrollbar-track { background: transparent; }
+*::-webkit-scrollbar-thumb {
+  background: #c3cdd9;
+  border: 2px solid transparent;
+  border-radius: var(--mw-radius-full);
+  background-clip: padding-box;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after {
+    scroll-behavior: auto !important;
+    animation-duration: 0.01ms !important;
+    transition-duration: 0.01ms !important;
+  }
+}
+
+@media (max-width: 640px) {
+  body { font-size: 15px; }
+}
+}
+
+/* 5. Estrutura do app ---------------------------------------------------- */
+@media screen {
+  #root > div:has(> .app-content-shell) {
+    background: var(--mw-bg);
+    color: var(--mw-text);
+  }
+
+  /* Sidebar */
+  #app-sidebar {
+    background: var(--mw-chrome-bg);
+    border-right: 1px solid var(--mw-chrome-border);
+    box-shadow: none;
+    color: var(--mw-chrome-text);
+  }
+
+  #app-sidebar .mw-brand {
+    display: flex;
+    min-height: 88px;
+    align-items: center;
+    gap: var(--mw-space-3);
+    padding: var(--mw-space-5) var(--mw-space-5);
+    border-bottom: 1px solid var(--mw-chrome-border);
+  }
+
+  #app-sidebar .mw-brand-symbol {
+    width: 40px;
+    height: 40px;
+    flex: 0 0 40px;
+    object-fit: contain;
+  }
+
+  #app-sidebar .mw-brand-name {
+    display: block;
+    color: #fff;
+    font-size: 17px;
+    font-weight: var(--mw-weight-bold);
+    letter-spacing: 0.02em;
+    line-height: 1.1;
+  }
+
+  #app-sidebar .mw-brand-tagline {
+    display: block;
+    margin-top: 3px;
+    color: var(--mw-accent);
+    font-size: 10px;
+    font-weight: var(--mw-weight-semibold);
+    letter-spacing: var(--mw-tracking-eyebrow);
+    text-transform: uppercase;
+  }
+
+  #app-sidebar nav {
+    padding: var(--mw-space-4) var(--mw-space-3);
+  }
+
+  #app-sidebar nav :is(a, button) {
+    border-radius: var(--mw-radius-md);
+    font-size: var(--mw-text-sm);
+    letter-spacing: -0.005em;
+    transition: background-color var(--mw-transition), color var(--mw-transition);
+  }
+
+  #app-sidebar nav > div > button {
+    font-weight: var(--mw-weight-semibold);
+  }
+
+  #app-sidebar nav a[aria-current="page"] {
+    background: var(--mw-chrome-active);
+    color: #f1c3a6;
+    box-shadow: inset 2px 0 0 var(--mw-accent);
+  }
+
+  #app-sidebar nav svg {
+    stroke-width: 1.9;
+  }
+
+  /* Topo */
+  .app-content-shell > header {
+    height: var(--mw-header-height);
+    background: var(--mw-chrome-bg);
+    border-bottom: 1px solid var(--mw-chrome-border);
+    box-shadow: none;
+  }
+
+  .app-content-shell > header input {
+    font-size: var(--mw-text-sm);
+  }
+
+  /* Área principal */
+  .app-content-shell > main {
+    min-width: 0;
+    background: var(--mw-bg);
+  }
+
+  .mobile-menu-trigger {
+    background: var(--mw-chrome-bg);
+  }
+
+  /* Sidebar recolhida: exibe só o símbolo */
+  body.mw-sidebar-collapsed #app-sidebar .mw-brand {
+    justify-content: center;
+    padding-inline: var(--mw-space-2);
+  }
+  body.mw-sidebar-collapsed #app-sidebar :is(.mw-brand-text, .mw-logout-label) {
+    display: none;
+  }
+}
+
+@media screen and (min-width: 1280px) {
+  .app-content-shell > main {
+    padding: var(--mw-space-6);
+  }
+}
+
+/* Celular e apps instalados no iOS: respeitar barra de status e indicador */
+@media screen and (max-width: 1023px) {
+  .app-content-shell > header {
+    height: calc(60px + env(safe-area-inset-top, 0px));
+    padding-top: env(safe-area-inset-top, 0px);
+    padding-left: max(16px, env(safe-area-inset-left, 0px));
+    padding-right: max(16px, env(safe-area-inset-right, 0px));
+  }
+  .app-content-shell > main {
+    padding: var(--mw-space-4);
+    padding-bottom: max(24px, env(safe-area-inset-bottom, 0px));
+  }
+  #app-sidebar {
+    width: min(290px, calc(100vw - 48px));
+    padding-top: env(safe-area-inset-top, 0px);
+    padding-bottom: env(safe-area-inset-bottom, 0px);
+    padding-left: env(safe-area-inset-left, 0px);
+    overscroll-behavior-y: contain;
+  }
+  #app-sidebar[data-open="true"] {
+    visibility: visible;
+    box-shadow: var(--mw-shadow-lg);
+  }
+  #app-sidebar[data-open="false"] {
+    visibility: hidden;
+    box-shadow: none;
+  }
+  .mobile-menu-trigger {
+    z-index: 40;
+    top: calc(env(safe-area-inset-top, 0px) + 8px);
+    left: env(safe-area-inset-left, 0px);
+    touch-action: manipulation;
+  }
+}
+
+@media print {
+  .mobile-menu-trigger { display: none !important; }
+}
+
+/* 6. Componentes --------------------------------------------------------- */
+@layer components {
+
+/* Card */
+.mw-card {
+  background: var(--mw-card);
+  border: 1px solid var(--mw-border);
+  border-radius: var(--mw-radius-lg);
+  box-shadow: var(--mw-shadow-xs);
+  color: var(--mw-text);
+}
+.mw-card--padded { padding: var(--mw-space-5); }
+.mw-card--interactive {
+  transition: border-color var(--mw-transition), box-shadow var(--mw-transition);
+}
+.mw-card--interactive:hover {
+  border-color: var(--mw-border-strong);
+  box-shadow: var(--mw-shadow-sm);
+}
+.mw-card-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--mw-space-3);
+  padding: var(--mw-space-4) var(--mw-space-5);
+  border-bottom: 1px solid var(--mw-border);
+}
+.mw-card-body { padding: var(--mw-space-5); }
+.mw-card-title {
+  margin: 0;
+  color: var(--mw-text);
+  font-size: var(--mw-text-md);
+  font-weight: var(--mw-weight-semibold);
+  line-height: var(--mw-leading-tight);
+}
+.mw-card-subtitle {
+  margin: 2px 0 0;
+  color: var(--mw-muted);
+  font-size: var(--mw-text-xs);
+}
+
+/* Títulos de página */
+.mw-eyebrow {
+  color: var(--mw-accent-strong);
+  font-size: var(--mw-text-2xs);
+  font-weight: var(--mw-weight-semibold);
+  letter-spacing: var(--mw-tracking-eyebrow);
+  text-transform: uppercase;
+}
+.mw-page-title {
+  margin: 0;
+  color: var(--mw-text);
+  font-size: var(--mw-text-2xl);
+  font-weight: var(--mw-weight-semibold);
+  letter-spacing: -0.02em;
+  line-height: var(--mw-leading-tight);
+}
+.mw-page-subtitle {
+  margin: var(--mw-space-1) 0 0;
+  color: var(--mw-muted);
+  font-size: var(--mw-text-base);
+}
+
+/* Botões */
+.mw-btn {
+  display: inline-flex;
+  min-height: 40px;
+  align-items: center;
+  justify-content: center;
+  gap: var(--mw-space-2);
+  padding: 0 var(--mw-space-4);
+  border: 1px solid transparent;
+  border-radius: var(--mw-radius-md);
+  font-size: var(--mw-text-sm);
+  font-weight: var(--mw-weight-semibold);
+  line-height: 1;
+  white-space: nowrap;
+  transition: background-color var(--mw-transition), border-color var(--mw-transition), color var(--mw-transition);
+}
+.mw-btn:disabled { cursor: not-allowed; opacity: 0.55; }
+.mw-btn--primary { background: var(--mw-navy-900); color: #fff; }
+.mw-btn--primary:hover:not(:disabled) { background: var(--mw-navy-800); }
+.mw-btn--accent { background: var(--mw-accent-strong); color: #fff; }
+.mw-btn--accent:hover:not(:disabled) { background: #8d5232; }
+.mw-btn--secondary { background: var(--mw-card); border-color: var(--mw-border-strong); color: var(--mw-text); }
+.mw-btn--secondary:hover:not(:disabled) { background: var(--mw-card-2); }
+.mw-btn--ghost { background: transparent; color: var(--mw-text-2); }
+.mw-btn--ghost:hover:not(:disabled) { background: var(--mw-card-2); }
+.mw-btn--danger { background: var(--mw-danger); color: #fff; }
+
+/* Campos (a classe .input já é usada em várias telas) */
+.input {
+  width: 100%;
+  min-height: 40px;
+  margin-top: 0.4rem;
+  padding: 8px 12px;
+  border: 1px solid var(--mw-border-strong);
+  border-radius: var(--mw-radius-md);
+  background: var(--mw-card);
+  color: var(--mw-text);
+  font-size: var(--mw-text-base);
+  line-height: 1.45;
+  outline: none;
+  transition: border-color var(--mw-transition), box-shadow var(--mw-transition);
+}
+textarea.input {
+  min-height: 100px;
+  resize: vertical;
+}
+.input:focus {
+  border-color: var(--mw-accent);
+  box-shadow: var(--mw-focus-ring);
+}
+@media (max-width: 640px) {
+  .input { font-size: 16px; } /* evita zoom automático no iOS */
+}
+
+/* Badges */
+.mw-badge {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--mw-space-1);
+  padding: 2px 8px;
+  border-radius: var(--mw-radius-full);
+  background: var(--mw-card-2);
+  color: var(--mw-text-2);
+  font-size: var(--mw-text-2xs);
+  font-weight: var(--mw-weight-semibold);
+  line-height: 1.6;
+}
+.mw-badge--success { background: var(--mw-success-soft); color: var(--mw-success); }
+.mw-badge--warning { background: var(--mw-warning-soft); color: var(--mw-warning); }
+.mw-badge--danger { background: var(--mw-danger-soft); color: var(--mw-danger); }
+.mw-badge--info { background: var(--mw-info-soft); color: var(--mw-info); }
+
+/* Tabela */
+.mw-table {
+  width: 100%;
+  font-size: var(--mw-text-sm);
+}
+.mw-table th {
+  padding: var(--mw-space-3) var(--mw-space-4);
+  background: var(--mw-card-2);
+  color: var(--mw-muted);
+  font-size: var(--mw-text-2xs);
+  font-weight: var(--mw-weight-semibold);
+  letter-spacing: 0.06em;
+  text-align: left;
+  text-transform: uppercase;
+  border-bottom: 1px solid var(--mw-border);
+}
+.mw-table td {
+  padding: var(--mw-space-3) var(--mw-space-4);
+  border-bottom: 1px solid var(--mw-border);
+}
+.mw-table tbody tr:hover { background: var(--mw-card-2); }
+
+/* Logo da marca para fundos claros */
+.mw-logo-horizontal {
+  display: block;
+  height: auto;
+  object-fit: contain;
+}
+}
+
+/* 7. Normalização das telas existentes ------------------------------------
+   As telas usam classes Tailwind diretamente (rounded-2xl, bg-white,
+   shadow-xl, gradientes...). Estas regras alinham tudo aos tokens acima,
+   num só lugar, até que cada tela migre para as classes .mw-*.          */
+@media screen {
+  .app-content-shell main :is(h1, h2, h3) { text-shadow: none; }
+  .app-content-shell main h1 { font-weight: var(--mw-weight-semibold); letter-spacing: -0.02em; }
+  .app-content-shell main :is(table) { font-size: var(--mw-text-sm); }
+  .app-content-shell main th { font-weight: var(--mw-weight-semibold); }
+
+  /* Cards brancos → card do design system */
+  html:not(.mw-dark) .app-content-shell main :is(section, div, a, article)[class*="rounded-2xl"][class*="bg-white"],
+  html:not(.mw-dark) .app-content-shell main :is(section, div, a, article)[class*="rounded-3xl"][class*="bg-white"] {
+    border-color: var(--mw-border);
+    box-shadow: var(--mw-shadow-xs);
+  }
+
+  /* Campos */
+  html:not(.mw-dark) .app-content-shell main :is(input, select, textarea) {
+    border-color: var(--mw-border-strong);
+  }
+  .app-content-shell main :is(input, select, textarea):focus {
+    border-color: var(--mw-accent);
+  }
+
+  /* Interface sóbria: sem efeitos decorativos pesados */
+  .app-content-shell main [class*="backdrop-blur"] { backdrop-filter: none; -webkit-backdrop-filter: none; }
+  .app-content-shell main :is([class*="shadow-[0_"], .shadow-xl, .shadow-2xl) { box-shadow: var(--mw-shadow-sm); }
+  .app-content-shell main :is(.shadow-md, .shadow-lg) { box-shadow: var(--mw-shadow-sm); }
+  .app-content-shell main [class*="drop-shadow"] { filter: none; }
+  .app-content-shell main [class*="bg-gradient-to-"] { background-image: none; }
+  .app-content-shell main [class*="hover:-translate-y"] { transform: none; }
+  .app-content-shell main .font-black { font-weight: var(--mw-weight-bold); }
+  .app-content-shell main [class*="font-extrabold"] { font-weight: var(--mw-weight-bold); }
+  .app-content-shell main .blur-3xl { opacity: 0; }
+
+  /* Gráficos */
+  .app-content-shell main .recharts-wrapper text { font-family: inherit; }
+  .app-content-shell main .recharts-cartesian-grid line { stroke: #edf2f7; }
+
+  /* Painel executivo */
+  .mw-finance-dashboard { max-width: 1680px; }
+  .mw-finance-dashboard > section:first-child { padding-block: 20px; }
+  .mw-finance-dashboard > section:first-child h1 { font-size: var(--mw-text-2xl); line-height: var(--mw-leading-tight); }
+  .mw-finance-dashboard > section:nth-child(2) > a { padding: var(--mw-space-4) var(--mw-space-5); }
+  .mw-finance-dashboard > section:nth-child(2) > a p:first-child { font-size: var(--mw-text-sm); }
+  .mw-finance-dashboard > section:nth-child(2) > a p:nth-child(2) {
+    font-size: clamp(20px, 1.6vw, 26px);
+    font-variant-numeric: tabular-nums;
+    font-weight: var(--mw-weight-semibold);
+  }
+  .mw-finance-dashboard h2 { font-size: var(--mw-text-md); font-weight: var(--mw-weight-semibold); }
+  .mw-finance-dashboard .mw-drive-folder-name { font-size: var(--mw-text-sm); }
+  .mw-finance-dashboard .mw-drive-folder-meta { font-size: var(--mw-text-2xs); }
+  .mw-finance-dashboard .mw-drive-folder-size { font-size: var(--mw-text-xs); font-variant-numeric: tabular-nums; }
+  .mw-finance-dashboard [class~="text-[10px]"] { font-size: var(--mw-text-2xs); }
+  html:not(.mw-dark) .mw-finance-dashboard .text-slate-400 { color: var(--mw-muted); }
+  .mw-finance-dashboard [class~="bg-[#102a43]"] { background: var(--mw-navy-900); }
+
+  @media (max-width: 640px) {
+    .mw-finance-dashboard > section:first-child h1 { font-size: 24px; }
+  }
+}
