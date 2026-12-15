@@ -34,6 +34,7 @@ import {
   Pie,
   PieChart,
   ResponsiveContainer,
+  ReferenceLine,
   Tooltip,
   XAxis,
   YAxis,
@@ -451,6 +452,7 @@ export default function Monitoring() {
   const [refreshing, setRefreshing] = useState(false);
   const [error, setError] = useState("");
   const [nextRefresh, setNextRefresh] = useState(refreshEveryMs / 1000);
+  const [nowMs, setNowMs] = useState(() => Date.now());
   const [history, setHistory] = useState<HistoryPoint[]>(() => {
     try {
       const saved = JSON.parse(localStorage.getItem(historyKey) || "[]") as HistoryPoint[];
@@ -460,7 +462,7 @@ export default function Monitoring() {
     }
   });
   const [activeTab, setActiveTab] = useState<"overview" | "latency" | "storage" | "systems">("overview");
-  const [chartRange, setChartRange] = useState(30);
+  const [chartRange, setChartRange] = useState(5);
   const [selectedKey, setSelectedKey] = useState<string>("");
   const [orgFilter, setOrgFilter] = useState("todos");
   const [statusFilter, setStatusFilter] = useState<"todos" | HealthState>("todos");
@@ -513,7 +515,7 @@ export default function Monitoring() {
   useEffect(() => {
     void load();
     const refreshId = window.setInterval(() => void load(), refreshEveryMs);
-    const timerId = window.setInterval(() => setNextRefresh((current) => current <= 1 ? refreshEveryMs / 1000 : current - 1), 1000);
+    const timerId = window.setInterval(() => { setNowMs(Date.now()); setNextRefresh((current) => current <= 1 ? refreshEveryMs / 1000 : current - 1); }, 1000);
     return () => {
       window.clearInterval(refreshId);
       window.clearInterval(timerId);
@@ -610,6 +612,14 @@ export default function Monitoring() {
     });
     return result;
   }, [chartHistory]);
+  const rangeMs = chartRange * 60_000;
+  const timeDomain = useMemo<[number, number]>(() => [Math.min(nowMs - rangeMs, chartHistory[0]?.timestamp ?? nowMs - rangeMs), nowMs], [nowMs, rangeMs, chartHistory]);
+  const timeTicks = useMemo(() => {
+    const step = (chartRange <= 5 ? 1 : chartRange <= 30 ? 5 : chartRange <= 60 ? 10 : chartRange <= 360 ? 60 : 240) * 60_000;
+    const ticks: number[] = [];
+    for (let t = Math.ceil(timeDomain[0] / step) * step; t <= nowMs; t += step) ticks.push(t);
+    return ticks;
+  }, [nowMs, timeDomain, chartRange]);
   const currentLatencyQuality = latencyQuality(summary.average);
   const summaryLatency = latencyStats.average;
   const chartStats = useMemo(() => visibleItems.map((item, index) => {
@@ -623,6 +633,14 @@ export default function Monitoring() {
       avg: samples.length ? Math.round(samples.reduce((a, b) => a + b, 0) / samples.length) : null,
     };
   }), [visibleItems, history, chartHistory]);
+
+  const liveTails = useMemo(() => chartStats.flatMap(({ item, color }) => {
+    const index = lastPointIndex[item.key];
+    if (index === undefined) return [];
+    const point = chartHistory[index];
+    const value = point?.[item.key];
+    return typeof value === "number" ? [{ key: item.key, color, from: point.timestamp, value }] : [];
+  }), [chartStats, chartHistory, lastPointIndex]);
   const detailItem = visibleItems.find(item => item.key === detailLatencySystem) ?? null;
   const detailStats = detailItem ? chartStats.find(stat => stat.item.key === detailItem.key) : null;
   const formatMs = (value: number | null) => value === null ? "—" : `${value} ms`;
@@ -787,9 +805,9 @@ export default function Monitoring() {
                     ))}
                   </defs>
                   <CartesianGrid vertical={false} strokeDasharray="0" stroke="var(--mp-border)" strokeOpacity={0.6} />
-                  <XAxis dataKey="timestamp" type="category" scale="point" interval="preserveStartEnd"
+                  <XAxis dataKey="timestamp" type="number" scale="time" domain={timeDomain} ticks={timeTicks} allowDataOverflow
                     tickFormatter={(value) => new Date(value).toLocaleTimeString("pt-BR", { hour: "2-digit", minute: "2-digit" })}
-                    tick={{ fontSize: 11 }} axisLine={false} tickLine={false} minTickGap={40} />
+                    tick={{ fontSize: 11 }} axisLine={false} tickLine={false} />
                   <YAxis tick={{ fontSize: 11 }} width={58} axisLine={false} tickLine={false} unit=" ms" domain={[0, (max: number) => Math.max(50, Math.ceil(max * 1.15 / 25) * 25)]} allowDecimals={false} tickCount={5} />
                   <Tooltip wrapperClassName="mp-chart-tooltip" cursor={{ stroke: "var(--mp-muted)", strokeWidth: 1, strokeOpacity: 0.5 }} contentStyle={{ borderRadius: 14, fontSize: 12, padding: "12px 14px", backgroundColor: "var(--mp-tooltip)", color: "var(--mp-text)", border: "1px solid var(--mp-border)", boxShadow: "0 16px 35px rgba(0,0,0,.22)" }} labelStyle={{ color: "var(--mp-muted)", marginBottom: 6 }} labelFormatter={(value) => new Date(Number(value)).toLocaleTimeString("pt-BR")} formatter={(value) => formatMs(typeof value === "number" ? value : Number(value))} />
                   {chartStats.filter(({item}) => !isolatedLatencySystem || item.key === isolatedLatencySystem).map(({ item, color }) => (
@@ -804,9 +822,13 @@ export default function Monitoring() {
                             <circle cx={props.cx} cy={props.cy} r={3.5} fill={color} stroke="var(--mp-card)" strokeWidth={1.5} />
                           </g>;
                         }} activeDot={{ r: 4, strokeWidth: 2, stroke: "var(--mp-card)" }}
-                        connectNulls={false} isAnimationActive animationDuration={900} animationEasing="ease-out" />
+                        connectNulls={false} isAnimationActive animationDuration={1000} animationEasing="linear" />
                     </Fragment>
                   ))}
+                  {liveTails.filter(({ key }) => !isolatedLatencySystem || key === isolatedLatencySystem).map(({ key, color, from, value }) => (
+                    <ReferenceLine key={`tail-${key}`} segment={[{ x: from, y: value }, { x: nowMs, y: value }]} stroke={color} strokeWidth={1.25} strokeDasharray="3 4" strokeOpacity={focusedLatencySystem && focusedLatencySystem !== key ? 0.12 : 0.55} ifOverflow="hidden" />
+                  ))}
+                  <ReferenceLine x={nowMs} stroke="var(--mp-muted)" strokeOpacity={0.35} strokeDasharray="2 4" label={{ value: "agora", position: "insideTopRight", fontSize: 10, fill: "var(--mp-muted)" }} />
                 </AreaChart>
               </ResponsiveContainer>
             </div>
