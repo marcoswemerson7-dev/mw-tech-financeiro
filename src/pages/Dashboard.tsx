@@ -28,6 +28,7 @@ import { isAppwriteConfigured as isConfigured } from "../lib/appwrite";
 import { useAuth } from "../lib/auth";
 import { getDriveStorageUsage, type DriveStorageUsage } from "../services/googleDrive";
 import { getManagedSystems, type ManagedSystem } from "../services/managedSystems";
+import { getExpenses } from "../services/expenses";
 import { getTeamAccess, type TeamAccess } from "../services/teamAccess";
 
 const brl = (value: number) => new Intl.NumberFormat("pt-BR", { style: "currency", currency: "BRL" }).format(Number(value || 0));
@@ -76,6 +77,8 @@ export default function Dashboard() {
   };
 
   useEffect(() => loadDrive(false), []);
+  const [expenses, setExpenses] = useState<Array<{ descricao?: string; data_vencimento?: string; valor?: number; status?: string }>>([]);
+  useEffect(() => { if (isConfigured) getExpenses().then((list) => setExpenses(Array.isArray(list) ? list : [])).catch(() => undefined); }, []);
 
   const now = new Date();
   const today = new Intl.DateTimeFormat("en-CA", { timeZone: "America/Fortaleza", year: "numeric", month: "2-digit", day: "2-digit" }).format(now);
@@ -103,6 +106,18 @@ export default function Dashboard() {
   const fallbackHint = financeStatus === "loading" ? "Carregando dados…" : "Dados financeiros indisponíveis";
   const chart = useMemo(() => buildChart(rows), [rows]);
   const recent = rows.slice(0, 5);
+  const openExpenses = expenses.filter((x) => !["pago", "cancelado", "cancelada"].includes(String(x.status || "").toLowerCase()) && x.data_vencimento);
+  const dueToday = openExpenses.filter((x) => onlyDate(String(x.data_vencimento)) === today);
+  const overdue = openExpenses.filter((x) => onlyDate(String(x.data_vencimento)) < today);
+  const nextDue = openExpenses.filter((x) => onlyDate(String(x.data_vencimento)) > today).sort((a, b) => String(a.data_vencimento).localeCompare(String(b.data_vencimento)))[0];
+  const shortDate = (iso: string) => new Date(`${onlyDate(iso)}T12:00:00`).toLocaleDateString("pt-BR", { day: "2-digit", month: "2-digit" });
+  const pagarHojeTotal = pagarHoje + sum(dueToday as Movement[]);
+  const pagarDetail = !ready ? fallbackHint
+    : overdue.length ? `${plural(overdue.length, "conta")} em atraso · ${brl(sum(overdue as Movement[]))}`
+    : dueToday.length || pagamentosHoje ? plural(dueToday.length + pagamentosHoje, "lançamento")
+    : nextDue ? `Próximo: ${brl(Number(nextDue.valor || 0))} em ${shortDate(String(nextDue.data_vencimento))}`
+    : "Nada vencendo hoje";
+  const receberDetail = !ready ? fallbackHint : recebimentosHoje ? plural(recebimentosHoje, "lançamento") : "Nenhum recebimento hoje";
   const displayName = String(session?.name || session?.email?.split("@")[0] || "Administrador").trim();
   const firstName = displayName.split(/\s+/)[0] || "Administrador";
   const hour = Number(new Intl.DateTimeFormat("pt-BR", { timeZone: "America/Fortaleza", hour: "2-digit", hour12: false }).format(now));
@@ -119,8 +134,8 @@ export default function Dashboard() {
             <p className="mt-1 text-[13px] font-medium text-slate-500">Hoje é {dateLabel}.</p>
           </div>
           <div className="grid grid-cols-2 gap-3">
-            <TodayTile label="A receber hoje" value={money(receberHoje)} detail={ready ? plural(recebimentosHoje, "lançamento") : fallbackHint} tone="in" href="/contas-receber" />
-            <TodayTile label="A pagar hoje" value={money(pagarHoje)} detail={ready ? plural(pagamentosHoje, "lançamento") : fallbackHint} tone="out" href="/despesas" />
+            <TodayTile label="A receber hoje" value={money(receberHoje)} detail={receberDetail} tone="in" href="/contas-receber" />
+            <TodayTile label="A pagar hoje" value={money(pagarHojeTotal)} detail={pagarDetail} tone="out" href="/despesas" alert={ready && overdue.length > 0} />
           </div>
         </div>
       </section>
@@ -137,12 +152,12 @@ export default function Dashboard() {
           <ResponsiveContainer width="100%" height={240}>
             <ComposedChart data={chart} barGap={4} margin={{ top: 8, right: 8, left: 0, bottom: 0 }}>
               <CartesianGrid stroke="#e9eef5" vertical={false} />
-              <XAxis dataKey="mes" axisLine={false} tickLine={false} tick={{ fontSize: 12, fill: "#64748b" }} />
+              <XAxis dataKey="mes" axisLine={false} tickLine={false} interval={0} tick={(props: { x?: number; y?: number; payload?: { value: string; index: number } }) => { const item = chart[props.payload?.index ?? 0]; return <g transform={`translate(${props.x ?? 0},${props.y ?? 0})`}><text dy={14} textAnchor="middle" fontSize={12} fill={item?.vazio ? "#cbd5e1" : "#64748b"}>{props.payload?.value}</text>{item?.vazio && <text dy={28} textAnchor="middle" fontSize={10} fill="#cbd5e1">sem movimento</text>}</g>; }} height={40} />
               <YAxis axisLine={false} tickLine={false} width={64} tick={{ fontSize: 11, fill: "#94a3b8" }} tickFormatter={compact} />
-              <Tooltip formatter={(v, name) => [brl(Number(v)), String(name)]} contentStyle={{ borderRadius: 8, border: "1px solid #e2e8f0", fontSize: 12 }} />
+              <Tooltip formatter={(v, name) => [v === null || v === undefined ? "—" : brl(Number(v)), String(name)]} contentStyle={{ borderRadius: 8, border: "1px solid #e2e8f0", fontSize: 12 }} />
               <Bar dataKey="entradas" name="Entradas" fill="#2f9e77" radius={[4, 4, 0, 0]} maxBarSize={26} />
               <Bar dataKey="saidas" name="Saídas" fill="#d08a63" radius={[4, 4, 0, 0]} maxBarSize={26} />
-              <Line className="mw-result-line" dataKey="resultado" name="Resultado" type="monotone" stroke="#10243a" strokeWidth={2} dot={{ r: 3 }} />
+              <Line className="mw-result-line" dataKey="resultado" name="Resultado" type="monotone" stroke="#10243a" strokeWidth={2} dot={{ r: 3.5, strokeWidth: 2, fill: "#fff" }} connectNulls={false} />
             </ComposedChart>
           </ResponsiveContainer>
           <div className="mt-2 flex flex-wrap justify-center gap-5 text-[12px] font-medium text-slate-500">
@@ -160,8 +175,10 @@ export default function Dashboard() {
                 <div key={x.id} className="flex items-center gap-3 py-2.5">
                   <span className={`grid size-8 shrink-0 place-items-center rounded-lg ${entry ? "bg-emerald-50 text-emerald-600" : "bg-rose-50 text-rose-600"}`}>{entry ? <ArrowUpRight size={15} /> : <ArrowDownRight size={15} />}</span>
                   <div className="min-w-0 flex-1">
-                    <p className="truncate text-[13px] font-medium text-[#17324d]">{x.descricao || (entry ? "Recebimento" : "Pagamento")}</p>
-                    <span className="text-[12px] text-slate-500">{new Date(`${onlyDate(x.data)}T12:00:00`).toLocaleDateString("pt-BR")}</span>
+                    {(() => { const info = describeMovement(x, entry); return <>
+                      <p className="truncate text-[13.5px] font-semibold text-[#17324d]">{info.title}</p>
+                      <span className="block truncate text-[12px] text-slate-500">{[info.party, x.categorias_financeiras?.nome, x.contas_bancarias?.nome, new Date(`${onlyDate(x.data)}T12:00:00`).toLocaleDateString("pt-BR", { day: "2-digit", month: "short" }).replace(".", "")].filter(Boolean).join(" · ")}</span>
+                    </>; })()}
                   </div>
                   <span className={`whitespace-nowrap text-[13px] font-semibold tabular-nums ${entry ? "text-emerald-700" : "text-rose-700"}`}>{entry ? "+" : "−"} {brl(Number(x.valor))}</span>
                 </div>
@@ -226,14 +243,14 @@ function Delta({ current, previous, label, inverse = false }: { current: number;
   return <span><span className={`font-semibold ${good ? "text-emerald-700" : "text-rose-700"}`}>{up ? "▲" : "▼"} {Math.abs(pct).toFixed(0)}%</span> <span>vs. mês anterior</span></span>;
 }
 
-function TodayTile({ label, value, detail, tone, href }: { label: string; value: string; detail: string; tone: "in" | "out"; href: string }) {
+function TodayTile({ label, value, detail, tone, href, alert = false }: { label: string; value: string; detail: string; tone: "in" | "out"; href: string; alert?: boolean }) {
   return (
     <a href={href} className="rounded-xl border border-slate-200 bg-slate-50 mw-dark-inner px-4 py-3 transition-colors hover:border-slate-300">
       <p className="flex items-center gap-1.5 text-[12px] font-medium text-slate-600">
         <i className={`size-2 rounded-full ${tone === "in" ? "bg-emerald-500" : "bg-[#d08a63]"}`} />{label}
       </p>
       <p className="mt-1 text-[20px] font-bold tracking-[-.02em] text-[#0b2239] tabular-nums"><Amount value={value} /></p>
-      <p className="text-[12px] text-slate-500">{detail}</p>
+      <p className={`truncate text-[12px] ${alert ? "font-semibold text-rose-700" : "text-slate-500"}`}>{detail}</p>
     </a>
   );
 }
@@ -362,6 +379,25 @@ function Quick({ href, icon, label, external = false }: { href: string; icon: Re
   return <a href={href} target={external ? "_blank" : undefined} rel={external ? "noreferrer" : undefined} className="flex min-h-[72px] flex-col items-center justify-center gap-2 rounded-xl bg-slate-50 mw-dark-inner px-2 text-center text-[12px] font-medium text-[#17324d] transition  hover:bg-slate-100 hover:text-[#10243a]">{icon}<span>{label}</span></a>;
 }
 
+const LOWER_WORDS = new Set(["da", "das", "de", "do", "dos", "e"]);
+function niceCase(text: string) {
+  const letters = text.replace(/[^A-Za-zÀ-ÿ]/g, "");
+  if (!letters || letters !== letters.toUpperCase() || /^\S{1,4}$/.test(text.trim())) return text;
+  return text.toLowerCase().split(/\s+/).map((w, i) => i > 0 && LOWER_WORDS.has(w) ? w : w.charAt(0).toUpperCase() + w.slice(1)).join(" ");
+}
+function describeMovement(x: Movement, entry: boolean) {
+  const raw = String(x.descricao || "").trim();
+  const [head, ...rest] = raw.split(/\s+[—–-]\s+/);
+  const tail = rest.join(" — ").trim();
+  const partyMatch = /^(pago para|recebido de|pagamento para|recebimento de)\s+(.+)$/i.exec(head || "");
+  if (partyMatch) {
+    const party = niceCase(partyMatch[2]);
+    const title = tail ? niceCase(tail.charAt(0).toUpperCase() + tail.slice(1)) : party;
+    return { title, party: tail && title.toLowerCase() !== party.toLowerCase() ? `${entry ? "De" : "Para"} ${party}` : "" };
+  }
+  return { title: niceCase(raw) || (entry ? "Recebimento" : "Pagamento"), party: "" };
+}
+
 function buildChart(rows: Movement[]) {
   const now = new Date();
   return Array.from({ length: 6 }, (_, i) => {
@@ -370,8 +406,9 @@ function buildChart(rows: Movement[]) {
     const list = rows.filter((x) => onlyDate(x.data).startsWith(key));
     return {
       mes: d.toLocaleDateString("pt-BR", { month: "short" }).replace(".", ""),
-      entradas: list.filter((x) => x.tipo.includes("entrada")).reduce((sum, x) => sum + Number(x.valor || 0), 0),
-      saidas: list.filter((x) => x.tipo.includes("saida")).reduce((sum, x) => sum + Number(x.valor || 0), 0),
+      vazio: list.length === 0,
+      entradas: list.length ? list.filter((x) => x.tipo.includes("entrada")).reduce((sum, x) => sum + Number(x.valor || 0), 0) : null,
+      saidas: list.length ? list.filter((x) => x.tipo.includes("saida")).reduce((sum, x) => sum + Number(x.valor || 0), 0) : null,
     };
-  }).map((item) => ({ ...item, resultado: item.entradas - item.saidas }));
+  }).map((item) => ({ ...item, resultado: item.vazio ? null : (item.entradas ?? 0) - (item.saidas ?? 0) }));
 }
