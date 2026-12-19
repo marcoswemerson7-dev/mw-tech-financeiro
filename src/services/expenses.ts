@@ -7,10 +7,11 @@ import { payExpense as payExpenseOperation, reverseExpensePayment as reverseExpe
 let expensesCache: any[] | null = readFastCache<any[]>("expenses", 30 * 60 * 1000);
 let expensesCacheAt = expensesCache ? Date.now() : 0;
 let expensesRequest: Promise<any[]> | null = null;
+let expensesGeneration = 0;
 const CACHE_TTL = 5 * 60 * 1000;
 
 export function peekExpenses() { return expensesCache; }
-export function invalidateExpensesCache() { expensesCache = null; expensesCacheAt = 0; expensesRequest = null; clearFastCache("expenses"); }
+export function invalidateExpensesCache() { expensesGeneration++; expensesCache = null; expensesCacheAt = 0; expensesRequest = null; clearFastCache("expenses"); }
 
 async function execute(action: string, payload: Record<string, unknown>) {
   if (!appwriteConfig.financialFunctionId) throw new Error("Função financeira não configurada.");
@@ -26,17 +27,36 @@ async function execute(action: string, payload: Record<string, unknown>) {
   return body;
 }
 
-async function fetchExpenses() {
-  const result = await tables.listRows({ databaseId: appwriteConfig.databaseId, tableId: TABLES.expenses, queries: [Query.orderAsc("vencimento"), Query.limit(500)] });
-  const rows = result.rows.map((x: any) => ({ ...x, id: x.$id, data_vencimento: x.vencimento, conta_bancaria_id: x.conta_id, comprovante_url: x.comprovante_id }));
-  expensesCache = rows; expensesCacheAt = Date.now(); writeFastCache("expenses", rows); return rows;
+async function fetchExpenses(generation: number) {
+  const rows: any[] = [];
+  let cursor = "";
+  const pageSize = 500;
+  while (true) {
+    const queries = [Query.orderAsc("vencimento"), Query.limit(pageSize)];
+    if (cursor) queries.push(Query.cursorAfter(cursor));
+    const result = await tables.listRows({ databaseId: appwriteConfig.databaseId, tableId: TABLES.expenses, queries });
+    rows.push(...result.rows.map((x: any) => ({ ...x, id: x.$id, data_vencimento: x.vencimento, conta_bancaria_id: x.conta_id, comprovante_url: x.comprovante_id })));
+    if (result.rows.length < pageSize) break;
+    const nextCursor = result.rows[result.rows.length - 1]?.$id;
+    if (!nextCursor || cursor === nextCursor) throw new Error("Não foi possível atualizar todas as despesas.");
+    cursor = nextCursor;
+  }
+  // An older in-flight response must not repopulate a cache after a delete or a new read.
+  if (generation === expensesGeneration) {
+    expensesCache = rows;
+    expensesCacheAt = Date.now();
+    writeFastCache("expenses", rows);
+  }
+  return rows;
 }
 
 export async function getExpenses(force = false) {
   if (!force && expensesCache && Date.now() - expensesCacheAt < CACHE_TTL) return expensesCache;
   if (!force && expensesRequest) return expensesRequest;
-  expensesRequest = fetchExpenses().finally(() => { expensesRequest = null; });
-  return expensesRequest;
+  const generation = ++expensesGeneration;
+  const request = fetchExpenses(generation).finally(() => { if (expensesRequest === request) expensesRequest = null; });
+  expensesRequest = request;
+  return request;
 }
 
 export async function createExpenses(records: Record<string, any>[]) {

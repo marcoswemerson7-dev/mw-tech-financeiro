@@ -1,5 +1,5 @@
 export const APP_NAME = "MW TECH Control";
-export const APP_VERSION = "2.6";
+export const APP_VERSION = "2.7";
 export const RELEASE_DATE = "2026-12-19";
 
 export type ReleaseNote = {
@@ -10,6 +10,16 @@ export type ReleaseNote = {
 };
 
 export const RELEASES: ReleaseNote[] = [
+  {
+    version: "2.7",
+    date: "2026-12-19",
+    title: "Painel leve e contas a pagar atualizadas",
+    items: [
+      { type: "correcao", text: "Contas a pagar hoje consideram apenas despesas pendentes com vencimento no dia, separando pagamentos já realizados." },
+      { type: "correcao", text: "Consulta atualizada das despesas e acesso às pendências de todos os meses pelo painel." },
+      { type: "melhoria", text: "Interface móvel clara e neutra, com módulos agrupados e cabeçalho discreto." },
+    ],
+  },
   {
     version: "2.6",
     date: "2026-12-19",

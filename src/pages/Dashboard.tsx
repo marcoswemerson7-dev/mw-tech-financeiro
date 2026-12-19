@@ -31,6 +31,7 @@ import { useAuth } from "../lib/auth";
 import { getDriveStorageUsage, type DriveStorageUsage } from "../services/googleDrive";
 import { getManagedSystems, type ManagedSystem } from "../services/managedSystems";
 import { getExpenses } from "../services/expenses";
+import { summarizePayables, type PayableExpense } from "../lib/payables";
 import { getTeamAccess, type TeamAccess } from "../services/teamAccess";
 
 const brl = (value: number) => new Intl.NumberFormat("pt-BR", { style: "currency", currency: "BRL" }).format(Number(value || 0));
@@ -86,8 +87,28 @@ export default function Dashboard() {
   };
 
   useEffect(() => loadDrive(false), []);
-  const [expenses, setExpenses] = useState<Array<{ descricao?: string; data_vencimento?: string; valor?: number; status?: string }>>([]);
-  useEffect(() => { if (isConfigured) getExpenses().then((list) => setExpenses(Array.isArray(list) ? list : [])).catch(() => undefined); }, []);
+  const [expenses, setExpenses] = useState<PayableExpense[]>([]);
+  const [expensesStatus, setExpensesStatus] = useState<"loading" | "ready" | "unavailable">("loading");
+  useEffect(() => {
+    if (!isConfigured) { setExpensesStatus("unavailable"); return; }
+    let disposed = false;
+    let inFlight = false;
+    const refreshExpenses = async () => {
+      if (disposed || inFlight) return;
+      inFlight = true;
+      setExpensesStatus("loading");
+      try {
+        const list = await getExpenses(true);
+        if (!disposed) { setExpenses(list); setExpensesStatus("ready"); }
+      } catch {
+        if (!disposed) setExpensesStatus("unavailable");
+      } finally { inFlight = false; }
+    };
+    void refreshExpenses();
+    const resume = () => { if (document.visibilityState === "visible") void refreshExpenses(); };
+    document.addEventListener("visibilitychange", resume);
+    return () => { disposed = true; document.removeEventListener("visibilitychange", resume); };
+  }, []);
 
   const now = new Date();
   const today = new Intl.DateTimeFormat("en-CA", { timeZone: "America/Fortaleza", year: "numeric", month: "2-digit", day: "2-digit" }).format(now);
@@ -101,9 +122,7 @@ export default function Dashboard() {
   const previous = rows.filter((x) => onlyDate(x.data).startsWith(prevMonth));
   const todayRows = current.filter((x) => onlyDate(x.data) === today);
   const receberHoje = sum(todayRows.filter(isIn));
-  const pagarHoje = sum(todayRows.filter(isOut));
   const recebimentosHoje = todayRows.filter(isIn).length;
-  const pagamentosHoje = todayRows.filter(isOut).length;
   const entradasMes = sum(current.filter(isIn));
   const saidasMes = sum(current.filter(isOut));
   const entradasAnt = sum(previous.filter(isIn));
@@ -115,17 +134,16 @@ export default function Dashboard() {
   const fallbackHint = financeStatus === "loading" ? "Carregando dados…" : "Dados financeiros indisponíveis";
   const chart = useMemo(() => buildChart(rows), [rows]);
   const recent = rows.slice(0, 5);
-  const openExpenses = expenses.filter((x) => !["pago", "cancelado", "cancelada"].includes(String(x.status || "").toLowerCase()) && x.data_vencimento);
-  const dueToday = openExpenses.filter((x) => onlyDate(String(x.data_vencimento)) === today);
-  const overdue = openExpenses.filter((x) => onlyDate(String(x.data_vencimento)) < today);
-  const nextDue = openExpenses.filter((x) => onlyDate(String(x.data_vencimento)) > today).sort((a, b) => String(a.data_vencimento).localeCompare(String(b.data_vencimento)))[0];
-  const shortDate = (iso: string) => new Date(`${onlyDate(iso)}T12:00:00`).toLocaleDateString("pt-BR", { day: "2-digit", month: "2-digit" });
-  const pagarHojeTotal = pagarHoje + sum(dueToday as Movement[]);
-  const pagarDetail = !ready ? fallbackHint
-    : overdue.length ? `${plural(overdue.length, "conta")} em atraso · ${brl(sum(overdue as Movement[]))}`
-    : dueToday.length || pagamentosHoje ? plural(dueToday.length + pagamentosHoje, "lançamento")
-    : nextDue ? `Próximo: ${brl(Number(nextDue.valor || 0))} em ${shortDate(String(nextDue.data_vencimento))}`
-    : "Nada vencendo hoje";
+  const payables = useMemo(() => summarizePayables(expenses, today), [expenses, today]);
+  const expensesReady = expensesStatus === "ready";
+  const expensesHint = expensesStatus === "loading" ? "Consultando despesas…" : "Despesas indisponíveis";
+  const pagarMoney = expensesReady ? brl(payables.todayTotal) : "—";
+  const shortDate = (iso: string) => new Date(`${iso}T12:00:00`).toLocaleDateString("pt-BR", { day: "2-digit", month: "2-digit" });
+  const pagarDetail = !expensesReady ? expensesHint
+    : payables.overdueCount ? `${plural(payables.overdueCount, "conta")} em atraso · ${brl(payables.overdueTotal)}`
+    : payables.todayCount ? `${plural(payables.todayCount, "conta")} com vencimento hoje`
+    : payables.next ? `Próximo: ${brl(payables.next.amount)} em ${shortDate(payables.next.date)}`
+    : "Nenhuma pendência";
   const receberDetail = !ready ? fallbackHint : recebimentosHoje ? plural(recebimentosHoje, "lançamento") : "Nenhum recebimento hoje";
   const displayName = String(session?.name || session?.email?.split("@")[0] || "Administrador").trim();
   const firstName = displayName.split(/\s+/)[0] || "Administrador";
@@ -138,13 +156,13 @@ export default function Dashboard() {
       <section className="mw-app-welcome rounded-2xl border border-slate-200/90 px-5 py-5 shadow-sm sm:px-7">
         <div className="grid gap-4 xl:grid-cols-[1.4fr_1fr] xl:items-center">
           <div>
-            <p className="mw-welcome-greeting text-[11px] font-semibold uppercase tracking-[.16em] text-mw-accent-strong">{greeting}, {firstName}</p>
-            <h1 className="mw-welcome-title mt-1 text-[26px] font-bold tracking-[-.02em] sm:text-[30px]">Painel empresarial</h1>
+            <p className="mw-desktop-only mw-welcome-greeting text-[11px] font-semibold uppercase tracking-[.16em] text-mw-accent-strong">{greeting}, {firstName}</p>
+            <h1 className="mw-welcome-title mt-1 text-[26px] font-bold tracking-[-.02em] sm:text-[30px]"><span className="mw-desktop-only">Painel empresarial</span><span className="mw-mobile-only">{greeting}, {firstName}</span></h1>
             <p className="mw-welcome-date mt-1 text-[13px] font-medium"><span className="mw-desktop-only">Hoje é </span>{dateLabel}.</p>
           </div>
           <div className="grid grid-cols-2 gap-3">
-            <TodayTile label="A receber hoje" value={money(receberHoje)} detail={receberDetail} tone="in" href="/contas-receber" />
-            <TodayTile label="A pagar hoje" value={money(pagarHojeTotal)} detail={pagarDetail} tone="out" href="/despesas" alert={ready && overdue.length > 0} />
+            <TodayTile label="Recebido hoje" value={money(receberHoje)} detail={receberDetail} tone="in" href="/receitas" />
+            <TodayTile label="A pagar hoje" value={pagarMoney} detail={pagarDetail} tone="out" href="/despesas?pendentes=1" alert={expensesReady && payables.overdueCount > 0} />
           </div>
         </div>
       </section>
@@ -217,8 +235,8 @@ export default function Dashboard() {
       <section className="grid gap-3 xl:grid-cols-[1fr_1fr_.9fr] [&>*]:min-w-0">
         <Panel title="Pendências do dia" icon={<ClipboardList size={18}/>}>
           <div className="divide-y divide-slate-100">
-            <BusinessRow label="Contas a pagar" detail={ready ? `${plural(pagamentosHoje, "saída")} hoje · ${money(pagarHoje)}` : fallbackHint} href="/despesas" status={pagamentosHoje ? "warning" : "ok"} statusLabel={pagamentosHoje ? "Hoje" : "Em dia"}/>
-            <BusinessRow label="Contas a receber" detail={ready ? `${plural(recebimentosHoje, "entrada")} hoje · ${money(receberHoje)}` : fallbackHint} href="/contas-receber" status={recebimentosHoje ? "info" : "ok"} statusLabel={recebimentosHoje ? "Hoje" : "Em dia"}/>
+            <BusinessRow label="Contas a pagar" detail={expensesReady ? `${plural(payables.todayCount, "conta")} hoje · ${pagarMoney}${payables.overdueCount ? ` · ${plural(payables.overdueCount, "conta")} em atraso` : ""}` : expensesHint} href="/despesas?pendentes=1" status={!expensesReady ? "info" : payables.overdueCount ? "danger" : payables.todayCount ? "warning" : "ok"} statusLabel={!expensesReady ? "Consultar" : payables.overdueCount ? "Em atraso" : payables.todayCount ? "Hoje" : "Em dia"}/>
+            <BusinessRow label="Recebimentos de hoje" detail={ready ? `${plural(recebimentosHoje, "entrada")} hoje · ${money(receberHoje)}` : fallbackHint} href="/receitas" status={recebimentosHoje ? "info" : "ok"} statusLabel={recebimentosHoje ? "Hoje" : "Em dia"}/>
             <BusinessRow label="Certidões negativas" detail="Documentos e validades da empresa" href="/certidoes" status="info" statusLabel="Abrir"/>
             <BusinessRow label="Chamados de suporte" detail="Atendimentos em andamento" href="/suporte" status="info" statusLabel="Abrir"/>
           </div>

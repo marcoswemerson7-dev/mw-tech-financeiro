@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useState } from "react";
+import { useSearchParams } from "react-router-dom";
 import { Plus, Search, X, CheckCircle2, Undo2, Paperclip, Pencil, Trash2, RefreshCw, Wallet, Clock3, Building2, Zap, Wifi, CreditCard, UsersRound, FileText, ReceiptText } from "lucide-react";
 import { isAppwriteConfigured as isConfigured } from "../lib/appwrite";
 import { getAccounts, uploadReceipt, type Account } from "../lib/finance";
@@ -39,6 +40,8 @@ function normalizeCompetenceInput(value: string, fallbackDueDate: string) {
   return `${match[2]}-${match[1]}-01`;
 }
 export default function Expenses() {
+  const [searchParams] = useSearchParams();
+  const showPending = searchParams.get("pendentes") === "1";
   const [rows, setRows] = useState<Expense[]>([]),
     [accounts, setAccounts] = useState<Account[]>([]),
     [company, setCompany] = useState<ReceiptCompany>({}),
@@ -48,15 +51,15 @@ export default function Expenses() {
     [editExpense, setEditExpense] = useState<Expense | null>(null),
     [pay, setPay] = useState<Expense | null>(null),
     [search, setSearch] = useState(""),
-    [status, setStatus] = useState(""),
-    [filterMonth, setFilterMonth] = useState(month),
+    [status, setStatus] = useState(showPending ? "pendente" : ""),
+    [filterMonth, setFilterMonth] = useState(showPending ? "" : month),
     [error, setError] = useState(""),
     [busy, setBusy] = useState(false),
     [toast, setToast] = useState(""),
     [receiptExpense, setReceiptExpense] = useState<Expense | null>(null);
   async function load() {
     if (!isConfigured) return;
-    const [data, a, recurrenceRows, companyData] = await Promise.all([getExpenses(), getAccounts(), getRecurrences().catch(() => []), getCompanySettings().catch(() => ({}))]);
+    const [data, a, recurrenceRows, companyData] = await Promise.all([getExpenses(true), getAccounts(), getRecurrences().catch(() => []), getCompanySettings().catch(() => ({}))]);
     const accountName = new Map(a.map((x) => [x.id, x]));
     setRows(data.map((x: any) => ({ ...x, contas_bancarias: x.conta_id && accountName.get(x.conta_id) ? { nome: accountName.get(x.conta_id)!.nome, banco: accountName.get(x.conta_id)!.banco, codigo_banco: accountName.get(x.conta_id)!.codigo_banco } : null })) as Expense[]);
     setAccounts(a);
@@ -300,7 +303,10 @@ export default function Expenses() {
           <option value="pago">Pago</option>
           <option value="cancelado">Cancelado</option>
         </select>
-        <ActionButton onClick={() => { setSearch(""); setStatus(""); setFilterMonth(month); }} tone="outline">
+        <ActionButton onClick={() => setFilterMonth("")} tone="outline">
+          Todos os meses
+        </ActionButton>
+        <ActionButton onClick={() => { setSearch(""); setStatus(""); setFilterMonth(""); }} tone="outline">
           Limpar filtros
         </ActionButton>
       </FilterBar>
