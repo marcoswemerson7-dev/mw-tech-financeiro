@@ -264,7 +264,7 @@ function Delta({ current, previous, label, inverse = false }: { current: number;
 
 function TodayTile({ label, value, detail, tone, href, alert = false }: { label: string; value: string; detail: string; tone: "in" | "out"; href: string; alert?: boolean }) {
   return (
-    <a href={href} className="rounded-xl border border-slate-200 bg-slate-50 mw-dark-inner px-4 py-3 transition-colors hover:border-slate-300">
+    <a href={href} className="mw-today-tile rounded-xl border border-slate-200 bg-slate-50 mw-dark-inner px-4 py-3 transition-colors hover:border-slate-300">
       <p className="flex items-center gap-1.5 text-[12px] font-medium text-slate-600">
         <i className={`size-2 rounded-full ${tone === "in" ? "bg-emerald-500" : "bg-[#d08a63]"}`} />{label}
       </p>
