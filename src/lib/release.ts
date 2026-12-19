@@ -1,6 +1,6 @@
 export const APP_NAME = "MW TECH Control";
-export const APP_VERSION = "2.5";
-export const RELEASE_DATE = "2026-12-15";
+export const APP_VERSION = "2.6";
+export const RELEASE_DATE = "2026-12-19";
 
 export type ReleaseNote = {
   version: string;
@@ -10,6 +10,17 @@ export type ReleaseNote = {
 };
 
 export const RELEASES: ReleaseNote[] = [
+  {
+    version: "2.6",
+    date: "2026-12-19",
+    title: "Experiência de aplicativo no celular e tablet",
+    items: [
+      { type: "novo", text: "Tela inicial com módulos em grade e navegação inferior fixa em dispositivos móveis." },
+      { type: "melhoria", text: "Tipografia nativa do dispositivo, ícones por área e cartões financeiros compactos, com modos claro e escuro." },
+      { type: "melhoria", text: "Atalhos internos do painel navegam sem recarregar a página inteira." },
+      { type: "correcao", text: "Exibição das iniciais quando a foto do perfil não pode ser carregada." },
+    ],
+  },
   {
     version: "2.5",
     date: "2026-12-15",

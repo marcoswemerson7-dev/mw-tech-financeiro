@@ -39,6 +39,13 @@ const driveAccountUrl = "https://drive.google.com/drive/u/0/my-drive?authuser=ar
 
 export default function Dashboard() {
   const { session } = useAuth();
+  const [compactChart, setCompactChart] = useState(() => typeof window !== "undefined" && window.matchMedia("(max-width: 559px)").matches);
+  useEffect(() => {
+    const query = window.matchMedia("(max-width: 559px)");
+    const update = () => setCompactChart(query.matches);
+    query.addEventListener("change", update);
+    return () => query.removeEventListener("change", update);
+  }, []);
   const [rows, setRows] = useState<Movement[]>([]);
   const [account, setAccount] = useState(0);
   const [financeStatus, setFinanceStatus] = useState<"loading" | "ready" | "unavailable">("loading");
@@ -128,12 +135,12 @@ export default function Dashboard() {
 
   return (
     <div className="mw-finance-dashboard mx-auto w-full max-w-[1540px] space-y-4 pb-4">
-      <section className="mw-app-welcome rounded-2xl border border-slate-200/90 bg-white mw-dark-card px-5 py-5 shadow-sm sm:px-7">
+      <section className="mw-app-welcome rounded-2xl border border-slate-200/90 px-5 py-5 shadow-sm sm:px-7">
         <div className="grid gap-4 xl:grid-cols-[1.4fr_1fr] xl:items-center">
           <div>
-            <p className="text-[11px] font-semibold uppercase tracking-[.16em] text-mw-accent-strong">{greeting}, {firstName}</p>
-            <h1 className="mt-1 text-[26px] font-bold tracking-[-.02em] text-[#0b2239] sm:text-[30px]">Painel empresarial</h1>
-            <p className="mt-1 text-[13px] font-medium text-slate-500">Hoje é {dateLabel}.</p>
+            <p className="mw-welcome-greeting text-[11px] font-semibold uppercase tracking-[.16em] text-mw-accent-strong">{greeting}, {firstName}</p>
+            <h1 className="mw-welcome-title mt-1 text-[26px] font-bold tracking-[-.02em] sm:text-[30px]">Painel empresarial</h1>
+            <p className="mw-welcome-date mt-1 text-[13px] font-medium"><span className="mw-desktop-only">Hoje é </span>{dateLabel}.</p>
           </div>
           <div className="grid grid-cols-2 gap-3">
             <TodayTile label="A receber hoje" value={money(receberHoje)} detail={receberDetail} tone="in" href="/contas-receber" />
@@ -154,12 +161,12 @@ export default function Dashboard() {
             ["/monitoramento", "Monitoramento", Activity], ["/despachante", "Despachante", ClipboardCheck],
             ["/relatorios", "Relatórios", BarChart3], ["/armazenamento", "Documentos", Folder],
             ["/suporte", "Suporte", Headphones],
-          ] as const).map(([to, label, Icon]) => <Link key={to} to={to} className="mw-launcher-tile"><span className="mw-launcher-icon"><Icon size={25} strokeWidth={1.8}/></span><span>{label}</span></Link>)}
+          ] as const).map(([to, label, Icon]) => <Link key={to} to={to} className="mw-launcher-tile" data-area={["/caixa","/movimentacoes","/despesas","/contas-receber","/relatorios"].includes(to) ? "finance" : ["/documentos-financeiros","/certidoes","/armazenamento","/despachante"].includes(to) ? "fiscal" : "operations"}><span className="mw-launcher-icon"><Icon size={25} strokeWidth={1.8}/></span><span>{label}</span></Link>)}
         </div>
         <h2 className="mw-app-summary-heading">Resumo financeiro</h2>
       </section>
 
-      <section className="grid gap-3 sm:grid-cols-2 2xl:grid-cols-4 [&>*]:min-w-0">
+      <section className="mw-metric-grid grid gap-3 sm:grid-cols-2 2xl:grid-cols-4 [&>*]:min-w-0">
         <MetricCard icon={<Landmark size={20}/>} title="Saldo consolidado" value={money(account)} hint={ready ? "Todas as contas bancárias" : fallbackHint} href="/caixa" tone="blue"/>
         <MetricCard icon={<ArrowUpRight size={20}/>} title="Entradas do mês" value={money(entradasMes)} hint={ready ? <Delta current={entradasMes} previous={entradasAnt} label={monthLabel} /> : fallbackHint} href="/movimentacoes" tone="green"/>
         <MetricCard icon={<ArrowDownRight size={20}/>} title="Saídas do mês" value={money(saidasMes)} hint={ready ? <Delta current={saidasMes} previous={saidasAnt} label={monthLabel} inverse /> : fallbackHint} href="/despesas" tone="orange"/>
@@ -167,19 +174,19 @@ export default function Dashboard() {
       </section>
 
       <section className="grid gap-3 xl:grid-cols-[1.45fr_1fr] [&>*]:min-w-0">
-        <Panel title="Fluxo de caixa" icon={<BarChart3 size={18} />} subtitle="Entradas, saídas e resultado dos últimos 6 meses" actionHref="/relatorios" actionLabel="Relatórios">
-          <ResponsiveContainer width="100%" height={240}>
+        <Panel title="Fluxo de caixa" icon={<BarChart3 size={18} />} subtitle={compactChart ? "Últimos 6 meses · valores em R$" : "Entradas, saídas e resultado dos últimos 6 meses"} actionHref="/relatorios" actionLabel="Relatórios">
+          <ResponsiveContainer width="100%" height={compactChart ? 205 : 240}>
             <ComposedChart data={chart} barGap={4} margin={{ top: 8, right: 8, left: 0, bottom: 0 }}>
               <CartesianGrid stroke="#e9eef5" vertical={false} />
-              <XAxis dataKey="mes" axisLine={false} tickLine={false} interval={0} tick={(props: { x?: number; y?: number; payload?: { value: string; index: number } }) => { const item = chart[props.payload?.index ?? 0]; return <g transform={`translate(${props.x ?? 0},${props.y ?? 0})`}><text dy={14} textAnchor="middle" fontSize={12} fill={item?.vazio ? "#cbd5e1" : "#64748b"}>{props.payload?.value}</text>{item?.vazio && <text dy={28} textAnchor="middle" fontSize={10} fill="#cbd5e1">{typeof window !== "undefined" && window.innerWidth < 640 ? "sem mov." : "sem movimento"}</text>}</g>; }} height={40} />
-              <YAxis axisLine={false} tickLine={false} width={64} tick={{ fontSize: 11, fill: "#94a3b8" }} tickFormatter={compact} />
+              <XAxis dataKey="mes" axisLine={false} tickLine={false} interval={0} tick={(props: { x?: number; y?: number; payload?: { value: string; index: number } }) => { const item = chart[props.payload?.index ?? 0]; return <g transform={`translate(${props.x ?? 0},${props.y ?? 0})`}><text dy={14} textAnchor="middle" fontSize={12} fill={item?.vazio ? "#cbd5e1" : "#64748b"}>{props.payload?.value}</text>{item?.vazio && <text dy={28} textAnchor="middle" fontSize={10} fill="#cbd5e1">{compactChart ? "sem mov." : "sem movimento"}</text>}</g>; }} height={40} />
+              <YAxis axisLine={false} tickLine={false} width={compactChart ? 47 : 64} tick={{ fontSize: 11, fill: "var(--mw-muted)" }} tickFormatter={compactChart ? compactNumber : compact} />
               <Tooltip formatter={(v, name) => [v === null || v === undefined ? "—" : brl(Number(v)), String(name)]} contentStyle={{ borderRadius: 8, border: "1px solid #e2e8f0", fontSize: 12 }} />
               <Bar dataKey="entradas" name="Entradas" fill="#2f9e77" radius={[4, 4, 0, 0]} maxBarSize={26} />
               <Bar dataKey="saidas" name="Saídas" fill="#d08a63" radius={[4, 4, 0, 0]} maxBarSize={26} />
               <Line className="mw-result-line" dataKey="resultado" name="Resultado" type="monotone" stroke="#10243a" strokeWidth={2} dot={{ r: 3.5, strokeWidth: 2, fill: "#fff" }} connectNulls={false} />
             </ComposedChart>
           </ResponsiveContainer>
-          <div className="mt-2 flex flex-wrap justify-center gap-5 text-[12px] font-medium text-slate-500">
+          <div className="mw-chart-legend mt-2 flex flex-wrap justify-center gap-5 text-[12px] font-medium text-slate-500">
             <span className="flex items-center gap-1.5"><i className="size-2.5 rounded-sm bg-[#2f9e77]" />Entradas</span>
             <span className="flex items-center gap-1.5"><i className="size-2.5 rounded-sm bg-[#d08a63]" />Saídas</span>
             <span className="flex items-center gap-1.5"><i className="mw-result-legend h-0.5 w-4 rounded bg-[#10243a]" />Resultado</span>
@@ -191,12 +198,12 @@ export default function Dashboard() {
             {recent.length ? recent.map((x) => {
               const entry = isIn(x);
               return (
-                <div key={x.id} className="flex items-center gap-3 py-2.5">
+                <div key={x.id} className="mw-recent-row flex items-center gap-3 py-2.5">
                   <span className={`grid size-8 shrink-0 place-items-center rounded-lg ${entry ? "bg-emerald-50 text-emerald-600" : "bg-rose-50 text-rose-600"}`}>{entry ? <ArrowUpRight size={15} /> : <ArrowDownRight size={15} />}</span>
                   <div className="min-w-0 flex-1">
                     {(() => { const info = describeMovement(x, entry); return <>
                       <p className="truncate text-[13.5px] font-semibold text-[#17324d]">{info.title}</p>
-                      <span className="block truncate text-[12px] text-slate-500">{[info.party, x.categorias_financeiras?.nome, x.contas_bancarias?.nome, new Date(`${onlyDate(x.data)}T12:00:00`).toLocaleDateString("pt-BR", { day: "2-digit", month: "short" }).replace(".", "")].filter(Boolean).join(" · ")}</span>
+                      <span className="mw-recent-detail block truncate text-[12px] text-slate-500">{[info.party, x.categorias_financeiras?.nome, x.contas_bancarias?.nome, new Date(`${onlyDate(x.data)}T12:00:00`).toLocaleDateString("pt-BR", { day: "2-digit", month: "short" }).replace(".", "")].filter(Boolean).join(" · ")}</span>
                     </>; })()}
                   </div>
                   <span className={`whitespace-nowrap text-[13px] font-semibold tabular-nums ${entry ? "text-emerald-700" : "text-rose-700"}`}>{entry ? "+" : "−"} {brl(Number(x.valor))}</span>
@@ -245,14 +252,15 @@ export default function Dashboard() {
           <p className="text-[14px] font-semibold text-[#0b2239]">Integrações fiscais pendentes</p>
           <p className="mt-0.5 text-[12px] text-slate-500">Emissão de NFS-e, DAS/Simples Nacional, INSS/IRRF e calendário contábil serão exibidos aqui após a integração oficial.</p>
         </div>
-        <a href="/configuracoes" className="inline-flex items-center gap-1.5 rounded-lg border border-slate-200 bg-white mw-dark-card px-3 py-2 text-[12px] font-semibold text-[#10243a] hover:border-slate-300">Configurar <ChevronRight size={14} /></a>
+        <Link to="/configuracoes" className="inline-flex items-center gap-1.5 rounded-lg border border-slate-200 bg-white mw-dark-card px-3 py-2 text-[12px] font-semibold text-[#10243a] hover:border-slate-300">Configurar <ChevronRight size={14} /></Link>
       </section>
     </div>
   );
 }
 
 const plural = (n: number, word: string) => `${n} ${word}${n === 1 ? "" : "s"}`;
-const compact = (v: number) => v === 0 ? "R$ 0" : `R$ ${new Intl.NumberFormat("pt-BR", { notation: "compact", maximumFractionDigits: 1 }).format(v)}`;
+const compactNumber = (v: number) => new Intl.NumberFormat("pt-BR", { notation: "compact", maximumFractionDigits: 1 }).format(v);
+const compact = (v: number) => `R$ ${compactNumber(v)}`;
 
 function Delta({ current, previous, label, inverse = false }: { current: number; previous: number; label: string; inverse?: boolean }) {
   if (!previous) return <span className="capitalize-first">{label}</span>;
@@ -264,13 +272,13 @@ function Delta({ current, previous, label, inverse = false }: { current: number;
 
 function TodayTile({ label, value, detail, tone, href, alert = false }: { label: string; value: string; detail: string; tone: "in" | "out"; href: string; alert?: boolean }) {
   return (
-    <a href={href} className="mw-today-tile rounded-xl border border-slate-200 bg-slate-50 mw-dark-inner px-4 py-3 transition-colors hover:border-slate-300">
+    <Link to={href} className="mw-today-tile rounded-xl border border-slate-200 bg-slate-50 mw-dark-inner px-4 py-3 transition-colors hover:border-slate-300">
       <p className="flex items-center gap-1.5 text-[12px] font-medium text-slate-600">
         <i className={`size-2 rounded-full ${tone === "in" ? "bg-emerald-500" : "bg-[#d08a63]"}`} />{label}
       </p>
       <p className="mt-1 text-[20px] font-bold tracking-[-.02em] text-[#0b2239] tabular-nums"><Amount value={value} /></p>
       <p className={`truncate text-[12px] ${alert ? "font-semibold text-rose-700" : "text-slate-500"}`}>{detail}</p>
-    </a>
+    </Link>
   );
 }
 
@@ -290,11 +298,11 @@ const dotStyles = { ok: "bg-emerald-500", warning: "bg-amber-500", danger: "bg-r
 
 function BusinessRow({ label, detail, status, statusLabel, href }: { label: string; detail: string; status: keyof typeof statusStyles; statusLabel: string; href: string }) {
   return (
-    <a href={href} className="mw-row-link -mx-2 flex items-center gap-3 rounded-lg px-2 py-3 transition-colors">
+    <Link to={href} className="mw-row-link -mx-2 flex items-center gap-3 rounded-lg px-2 py-3 transition-colors">
       <div className="min-w-0 flex-1"><p className="text-[13px] font-semibold text-[#17324d]">{label}</p><p className="mt-0.5 truncate text-[12px] text-slate-500">{detail}</p></div>
       <span className={`mw-status-pill mw-status-${status} inline-flex shrink-0 items-center gap-1.5 rounded-full px-2.5 py-1 text-[11px] font-semibold ring-1 ring-inset ${statusStyles[status]}`}><i className={`size-1.5 rounded-full ${dotStyles[status]}`} />{statusLabel}</span>
       <ChevronRight size={15} className="shrink-0 text-slate-400" />
-    </a>
+    </Link>
   );
 }
 
@@ -305,20 +313,20 @@ function MetricCard({ icon, title, value, hint, href, tone, valueTone }: { icon:
     blue: "bg-slate-100 text-[#224466]",
   }[tone];
   return (
-    <a href={href} className="group rounded-xl border border-slate-200 bg-white mw-dark-card px-5 py-4 shadow-sm transition hover:border-slate-300 hover:shadow-md">
+    <Link to={href} className="mw-metric-card group rounded-xl border border-slate-200 bg-white mw-dark-card px-5 py-4 shadow-sm transition hover:border-slate-300 hover:shadow-md">
       <div className="flex items-center justify-between gap-3">
         <p className="text-[13px] font-semibold text-[#334155]">{title}</p>
         <span className={`grid size-9 shrink-0 place-items-center rounded-lg ${style}`}>{icon}</span>
       </div>
       <p className={`mt-2 truncate text-[26px] font-bold tracking-[-.025em] tabular-nums ${valueTone === "neg" ? "text-rose-700" : "text-[#0b2239]"}`}><Amount value={value} /></p>
       <p className="mt-1 flex items-center justify-between gap-2 text-[12px] text-slate-500"><span className="min-w-0 truncate">{hint}</span><ChevronRight size={15} className="shrink-0 text-slate-300 transition group-hover:translate-x-0.5 group-hover:text-slate-500" /></p>
-    </a>
+    </Link>
   );
 }
 
 function Panel({ title, icon, subtitle, actionHref, actionLabel = "Ver todos", children }: { title: string; icon: ReactNode; subtitle?: string; actionHref?: string; actionLabel?: string; children: ReactNode }) {
   return (
-    <section className="rounded-2xl border border-slate-200/90 bg-white mw-dark-card p-5 shadow-sm">
+    <section className="mw-dashboard-panel rounded-2xl border border-slate-200/90 bg-white mw-dark-card p-5 shadow-sm">
       <div className="mb-4 flex items-center justify-between gap-3">
         <div className="flex min-w-0 items-center gap-3">
           <span className="grid size-9 shrink-0 place-items-center rounded-lg bg-slate-100 mw-dark-inner text-[#224466]">{icon}</span>
@@ -327,7 +335,7 @@ function Panel({ title, icon, subtitle, actionHref, actionLabel = "Ver todos", c
             {subtitle && <p className="text-[12px] text-slate-500">{subtitle}</p>}
           </div>
         </div>
-        {actionHref && <a href={actionHref} className="inline-flex shrink-0 items-center gap-0.5 text-[12px] font-semibold text-mw-accent-strong hover:underline">{actionLabel}<ChevronRight size={14} /></a>}
+        {actionHref && <Link to={actionHref} className="inline-flex shrink-0 items-center gap-0.5 text-[12px] font-semibold text-mw-accent-strong hover:underline">{actionLabel}<ChevronRight size={14} /></Link>}
       </div>
       {children}
     </section>
@@ -383,7 +391,7 @@ function DriveCard({ data, loading, error, refresh }: { data: DriveStorageUsage 
               </div>
             )) : <div className="rounded-xl border border-dashed border-slate-200 p-6 text-center text-[11px] text-slate-400">Nenhuma pasta monitorada.</div>}
           </div>
-          <a href="/armazenamento" className="mt-2.5 flex min-h-[34px] items-center justify-center gap-2 rounded-lg border border-dashed border-slate-200 text-[12px] font-semibold text-mw-accent-strong hover:bg-slate-50"><Plus size={14} />Ver armazenamento completo</a>
+          <Link to="/armazenamento" className="mt-2.5 flex min-h-[34px] items-center justify-center gap-2 rounded-lg border border-dashed border-slate-200 text-[12px] font-semibold text-mw-accent-strong hover:bg-slate-50"><Plus size={14} />Ver armazenamento completo</Link>
         </div>
       </div>
     </section>
@@ -395,7 +403,8 @@ function InfoRow({ icon, label, subtitle, value, success = false }: { icon: Reac
 }
 
 function Quick({ href, icon, label, external = false }: { href: string; icon: ReactNode; label: string; external?: boolean }) {
-  return <a href={href} target={external ? "_blank" : undefined} rel={external ? "noreferrer" : undefined} className="flex min-h-[72px] flex-col items-center justify-center gap-2 rounded-xl bg-slate-50 mw-dark-inner px-2 text-center text-[12px] font-medium text-[#17324d] transition  hover:bg-slate-100 hover:text-[#10243a]">{icon}<span>{label}</span></a>;
+  const className = "flex min-h-[72px] flex-col items-center justify-center gap-2 rounded-xl bg-slate-50 mw-dark-inner px-2 text-center text-[12px] font-medium text-[#17324d] transition hover:bg-slate-100 hover:text-[#10243a]";
+  return external ? <a href={href} target="_blank" rel="noreferrer" className={className}>{icon}<span>{label}</span></a> : <Link to={href} className={className}>{icon}<span>{label}</span></Link>;
 }
 
 const LOWER_WORDS = new Set(["da", "das", "de", "do", "dos", "e"]);

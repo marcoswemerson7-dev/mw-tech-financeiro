@@ -86,6 +86,17 @@ const activeSidebarPath = (pathname: string, path: string) =>
 
 const supportStamp = (ticket: SupportTicket) => new Date(ticket.last_message_at || ticket.updated_at || ticket.created_at).getTime();
 
+function ProfileAvatar({ src, initials, name, size = "small" }: { src: string; initials: string; name: string; size?: "small" | "medium" | "large" }) {
+  const [failed, setFailed] = useState(false);
+  const boxSize = size === "large" ? "size-20 rounded-2xl text-xl" : size === "medium" ? "size-11 rounded-full text-sm" : "size-9 rounded-full text-xs";
+  return (
+    <span className={`mw-profile-avatar relative grid shrink-0 place-items-center overflow-hidden bg-[#07182d] font-semibold text-mw-accent ${boxSize}`} aria-label={name}>
+      {initials}
+      {src && !failed && <img src={src} alt="" onError={() => setFailed(true)} className="absolute inset-0 size-full rounded-[inherit] object-cover" />}
+    </span>
+  );
+}
+
 function playNotificationTone() {
   try {
     const AudioContextCtor = window.AudioContext || (window as typeof window & { webkitAudioContext?: typeof AudioContext }).webkitAudioContext;
@@ -416,7 +427,7 @@ export default function Layout() {
               <div className="flex-1" />
           <div className="relative flex items-center gap-2 sm:gap-3 mw-header-actions">
             <button type="button" className="mw-mobile-search-trigger mw-mobile-only" aria-label="Buscar módulos" aria-expanded={mobileSearchOpen} onClick={() => { setQuery(""); setMobileSearchOpen(v => !v); setNotificationOpen(false); setProfileOpen(false); }}><Search size={21} /></button>
-            <button type="button" onClick={() => setDarkMode((value) => !value)} aria-label={darkMode ? "Ativar modo claro" : "Ativar modo escuro"} aria-pressed={darkMode} title={darkMode ? "Ativar modo claro" : "Ativar modo escuro"} className="inline-flex min-h-10 items-center justify-center gap-2 rounded-xl border border-white/15 px-3 text-sm font-semibold text-white transition hover:bg-white/10 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-mw-accent">
+            <button type="button" onClick={() => setDarkMode((value) => !value)} aria-label={darkMode ? "Ativar modo claro" : "Ativar modo escuro"} aria-pressed={darkMode} title={darkMode ? "Ativar modo claro" : "Ativar modo escuro"} className="mw-theme-trigger inline-flex min-h-10 items-center justify-center gap-2 rounded-xl border border-white/15 px-3 text-sm font-semibold text-white transition hover:bg-white/10 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-mw-accent">
               {darkMode ? <Sun size={19} /> : <Moon size={19} />}
               <span className="hidden md:inline">{darkMode ? "Claro" : "Escuro"}</span>
             </button>
@@ -437,12 +448,12 @@ export default function Layout() {
             <div className="h-7 w-px bg-white/15" />
             <div className="relative">
               <button onClick={() => { setProfileOpen((value) => !value); setNotificationOpen(false); setMobileSearchOpen(false); }} aria-label="Meu perfil" className="mw-profile-trigger flex items-center gap-2.5 rounded-xl border border-white/10 bg-white/[.025] px-2 py-1.5 transition hover:bg-white/[.06]">
-                {avatarUrl ? <img src={avatarUrl} alt={userName} className="size-9 rounded-full border border-white/15 object-cover" /> : <span className="grid size-9 place-items-center rounded-full bg-[#061426] text-xs font-semibold text-mw-accent">{initials}</span>}
+                <ProfileAvatar key={avatarUrl} src={avatarUrl} initials={initials} name={userName} />
                 <span className="hidden max-w-[150px] text-left leading-tight sm:block"><b className="block truncate text-[13px]">{userName}</b><small className="block truncate text-[11px] text-blue-100">{userRole}</small></span>
                 <ChevronDown size={15} />
               </button>
               {profileOpen && <div className="absolute right-0 top-12 z-50 w-64 overflow-hidden rounded-2xl border border-slate-200 bg-white text-slate-900 shadow-lg">
-                <div className="flex items-center gap-3 border-b border-slate-100 p-4">{avatarUrl ? <img src={avatarUrl} alt={userName} className="size-11 rounded-full object-cover" /> : <span className="grid size-11 place-items-center rounded-full bg-[#07182d] text-sm font-semibold text-mw-accent">{initials}</span>}<div className="min-w-0"><b className="block truncate text-sm">{userName}</b><p className="truncate text-xs text-slate-500">{userRole}</p></div></div>
+                <div className="flex items-center gap-3 border-b border-slate-100 p-4"><ProfileAvatar key={avatarUrl} src={avatarUrl} initials={initials} name={userName} size="medium" /><div className="min-w-0"><b className="block truncate text-sm">{userName}</b><p className="truncate text-xs text-slate-500">{userRole}</p></div></div>
                 <div className="p-2"><button onClick={openProfileModal} className="flex w-full items-center gap-3 rounded-xl px-3 py-2.5 text-sm font-semibold hover:bg-slate-50"><UserRound size={17} /> Meu perfil</button><button onClick={logout} className="flex w-full items-center gap-3 rounded-xl px-3 py-2.5 text-sm font-semibold text-rose-600 hover:bg-rose-50"><LogOut size={17} /> Sair</button></div>
               </div>}
             </div>
@@ -512,9 +523,9 @@ export default function Layout() {
 
       <nav className="mw-mobile-tabbar mw-mobile-only no-print" aria-label="Atalhos do aplicativo">
         {([["/", "Início", House], ["/caixa", "Caixa", Wallet], ["/sistemas", "Sistemas", LayoutGrid], ["/suporte", "Suporte", Headphones]] as const).map(([to, label, Icon]) =>
-          <NavLink key={to} to={to} end={to === "/"} onClick={closeMenus} className={({isActive}) => isActive ? "mw-tab is-active" : "mw-tab"}><Icon size={22} strokeWidth={1.9}/><span>{label}</span></NavLink>
+          <NavLink key={to} to={to} end={to === "/"} onClick={() => { closeMenus(); if (loc.pathname === to) window.scrollTo(0, 0); }} className={({isActive}) => isActive ? "mw-tab is-active" : "mw-tab"}><span className="mw-tab-icon"><Icon size={22} strokeWidth={1.9}/></span><span>{label}</span></NavLink>
         )}
-        <button type="button" className={`mw-tab ${open ? "is-active" : ""}`} aria-label="Todos os módulos" aria-controls="app-sidebar" aria-expanded={open} onClick={() => { setOpen(true); setMobileSearchOpen(false); setNotificationOpen(false); setProfileOpen(false); }}><Menu size={23}/><span>Mais</span></button>
+        <button type="button" className={`mw-tab ${open ? "is-active" : ""}`} aria-label="Todos os módulos" aria-controls="app-sidebar" aria-expanded={open} onClick={() => { setOpen(true); setMobileSearchOpen(false); setNotificationOpen(false); setProfileOpen(false); }}><span className="mw-tab-icon"><Menu size={23}/></span><span>Mais</span></button>
       </nav>
 
       {profileModal && <div className="fixed inset-0 z-[80] grid place-items-center bg-slate-950/65 p-4">
@@ -525,7 +536,7 @@ export default function Layout() {
             <form onSubmit={saveProfile} className="space-y-5">
               <div className="flex items-center gap-4">
                 <div className="relative">
-                  {avatarPreview ? <img src={avatarPreview} alt={userName} className="size-20 rounded-2xl border border-slate-200 object-cover" /> : <span className="grid size-20 place-items-center rounded-2xl bg-[#07182d] text-xl font-semibold text-mw-accent">{initials}</span>}
+                  <ProfileAvatar key={avatarPreview} src={avatarPreview} initials={initials} name={userName} size="large" />
                   <button type="button" onClick={chooseAvatar} className="absolute -bottom-2 -right-2 grid size-8 place-items-center rounded-full border-2 border-white bg-mw-accent-strong text-[#07182d] shadow-sm" aria-label="Escolher foto"><Camera size={15} /></button>
                 </div>
                 <div><b className="block text-sm text-[#07182d]">Foto do perfil</b><p className="mt-1 text-xs text-slate-500">PNG, JPG ou WEBP, até 4 MB.</p></div>
