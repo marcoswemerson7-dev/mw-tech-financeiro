@@ -3,7 +3,6 @@ import { CalendarDays, ChevronLeft, ChevronRight, Plus, Trash2, Download, Upload
 import { useAuth } from "../lib/auth";
 import InkNotebook from "../components/InkNotebook";
 import TaskBoard from "../components/AgendaTasks";
-import { readAgendaCloud, writeAgendaCloud, type AgendaSnapshot } from "../services/agendaSync";
 import { listAgendaSupabase, saveAgendaSupabase, deleteAgendaSupabase } from "../services/agendaSupabase";
 
 type EventItem={id:string;date:string;time:string;title:string;category:string;notes:string;done:boolean};
@@ -23,7 +22,6 @@ export default function Agenda(){
  const [tasksView,setTasksView]=useState(false);
  const [inkMode,setInkMode]=useState(false);
  const [pageInfo,setPageInfo]=useState("");
- const [cloudBusy,setCloudBusy]=useState(false);
  const [cloudMessage,setCloudMessage]=useState("");
  const [ready,setReady]=useState(false);
  const [view,setView]=useState<View>("mes");
@@ -61,42 +59,6 @@ export default function Agenda(){
  const loadItem=(x:EventItem)=>{setSelected(x.date);setTitle(x.title);setTime(x.time);setCategory(x.category);setNotes(x.notes);setEditing(x.id);};
  const btn="rounded-lg border border-slate-200 bg-white px-3 py-2 text-sm font-semibold hover:bg-slate-50";
  const input="w-full min-w-0 rounded-lg border border-slate-300 bg-white px-3 py-2.5 text-sm focus:outline-none focus:ring-2 focus:ring-[#b69a6c]";
- function snapshot():AgendaSnapshot {
-  const ink:Record<string,unknown[]>={};
-  const prefix=key+":ink:";
-  for(let i=0;i<localStorage.length;i++){
-   const itemKey=localStorage.key(i);if(!itemKey?.startsWith(prefix))continue;
-   try{const value=JSON.parse(localStorage.getItem(itemKey)||"[]");if(Array.isArray(value))ink[itemKey.slice(prefix.length)]=value;}catch{/* ignore malformed local stroke */}
-  }
-  let tasks:unknown[]=[];try{const saved=JSON.parse(localStorage.getItem(key+":tasks")||"[]");if(Array.isArray(saved))tasks=saved;}catch{}return {version:3,items,pages,ink,tasks};
- }
- async function sendCloud(){
-  setCloudBusy(true);setCloudMessage("");
-  try{
-   const existing=await readAgendaCloud();
-   if(existing&&!confirm("Já existe agenda salva na nuvem. Substituir pelos dados deste dispositivo? Faça backup antes."))return;
-   await writeAgendaCloud(snapshot(),existing?.revision||"");
-   setCloudMessage("Agenda enviada para a nuvem antiga (Appwrite).");
-  }catch(e){setCloudMessage("Não foi possível enviar: "+(e instanceof Error?e.message:String(e)));}
-  finally{setCloudBusy(false);}
- }
- async function receiveCloud(){
-  setCloudBusy(true);setCloudMessage("");
-  try{
-   const cloud=await readAgendaCloud();
-   if(!cloud){setCloudMessage("Ainda não existem dados da Agenda no Appwrite.");return;}
-   if(!confirm("Substituir os compromissos, textos e páginas manuscritas deste dispositivo pelos dados da nuvem? Faça backup antes."))return;
-   setItems(cloud.data.items as EventItem[]);
-   setPages(cloud.data.pages);
-   if(Array.isArray(cloud.data.tasks)){localStorage.setItem(key+":tasks",JSON.stringify(cloud.data.tasks));window.dispatchEvent(new Event("mw-agenda-tasks-refresh"));}
-   const prefix=key+":ink:";
-   const oldKeys=Array.from({length:localStorage.length},(_,i)=>localStorage.key(i)).filter((k):k is string=>!!k&&k.startsWith(prefix));
-   oldKeys.forEach(k=>localStorage.removeItem(k));
-   for(const [date,strokes] of Object.entries(cloud.data.ink)){if(/^\\d{4}-\\d{2}-\\d{2}$/.test(date)&&Array.isArray(strokes))localStorage.setItem(prefix+date,JSON.stringify(strokes));}
-   setCloudMessage("Dados baixados. Reabra o caderno para atualizar a escrita manuscrita.");
-  }catch(e){setCloudMessage("Não foi possível baixar: "+(e instanceof Error?e.message:String(e)));}
-  finally{setCloudBusy(false);}
- }
  function exportData(){const ink=Object.fromEntries(Object.keys(localStorage).filter(k=>k.startsWith(key+":ink:")).map(k=>[k.slice((key+":ink:").length),JSON.parse(localStorage.getItem(k)||"[]")]));let tasks:unknown[]=[];try{tasks=JSON.parse(localStorage.getItem(key+":tasks")||"[]");}catch{}const blob=new Blob([JSON.stringify({version:3,items,pages,ink,tasks},null,2)],{type:"application/json"});const url=URL.createObjectURL(blob);const a=document.createElement("a");a.href=url;a.download="agenda-mw-tech-backup.json";a.click();window.setTimeout(()=>URL.revokeObjectURL(url),1000);}
  async function importData(e:React.ChangeEvent<HTMLInputElement>){const file=e.target.files?.[0];if(!file)return;try{const parsed=JSON.parse(await file.text());if(![1,2,3].includes(parsed.version)||!Array.isArray(parsed.items)||!parsed.items.every((x:unknown)=>!!x&&typeof x==="object"&&typeof (x as EventItem).id==="string"&&typeof (x as EventItem).date==="string"&&typeof (x as EventItem).title==="string"))throw Error("Arquivo inválido");if(!confirm("Substituir compromissos locais pelo arquivo importado? Faça um backup antes."))return;setItems(parsed.items);if(parsed.pages&&typeof parsed.pages==="object"&&!Array.isArray(parsed.pages))setPages(Object.fromEntries(Object.entries(parsed.pages).map(([k,v])=>[k,safeHtml(String(v))])));if(parsed.ink&&typeof parsed.ink==="object"){for(const [day,strokes] of Object.entries(parsed.ink)){if(/^\\d{4}-\\d{2}-\\d{2}$/.test(day)&&Array.isArray(strokes))localStorage.setItem(key+":ink:"+day,JSON.stringify(strokes));}}if(Array.isArray(parsed.tasks)){localStorage.setItem(key+":tasks",JSON.stringify(parsed.tasks));window.dispatchEvent(new Event("mw-agenda-tasks-refresh"));}setMessage("Backup importado. Reabra a página para visualizar a escrita à mão.");}catch{setMessage("Não foi possível importar este arquivo.");}finally{e.target.value="";}}
  return <div className="mx-auto max-w-7xl space-y-4 px-1 sm:px-0">
