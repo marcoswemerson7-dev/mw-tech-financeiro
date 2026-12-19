@@ -794,12 +794,20 @@ textarea.input {
   .mw-mobile-search-results button span { flex: 1; min-width: 0; }
   .mw-mobile-search-results small { display: block; color: var(--mw-muted); }
   .mw-mobile-search-results p { padding: 16px; color: var(--mw-muted); }
-  .app-content-shell > main { padding-bottom: calc(84px + env(safe-area-inset-bottom, 0px)); }
+  .app-content-shell > main { padding-bottom: calc(105px + env(safe-area-inset-bottom, 0px)); }
   .mw-mobile-tabbar { position: fixed; display: flex; align-items: stretch; justify-content: space-around; bottom: 0; left: 0; right: 0; z-index: 35; background: var(--mw-card); border-top: 1px solid var(--mw-border); box-shadow: 0 -3px 18px #0a182809; padding: 5px max(8px, env(safe-area-inset-right, 0px)) calc(5px + env(safe-area-inset-bottom, 0px)) max(8px, env(safe-area-inset-left, 0px)); }
   .mw-tab { color: var(--mw-muted); flex: 1; max-width: 160px; display: flex; flex-direction: column; align-items: center; justify-content: center; min-height: 53px; gap: 2px; font-size: 11px; font-weight: 500; border-radius: 12px; }
   .mw-tab-icon { display: grid; place-items: center; width: 48px; height: 30px; border-radius: 14px; }
   .mw-tab.is-active { color: var(--mw-accent-strong); font-weight: 650; }
   .mw-tab.is-active .mw-tab-icon { background: var(--mw-accent-soft); }
+  /* Início central com destaque permanente, elevado e integrado à barra inferior. */
+  .mw-tab.mw-tab-home { justify-content: flex-end; gap: 3px; font-weight: 650; color: var(--mw-accent-strong); }
+  .mw-tab-home .mw-tab-icon, .mw-tab-home.is-active .mw-tab-icon { flex-shrink: 0; width: 60px; height: 60px; margin-top: -23px; border: 4px solid var(--mw-card); border-radius: 50%; color: #fff; background: #a2603b; box-shadow: 0 5px 12px #6c442932; transition: transform .15s, background-color .15s; }
+  .mw-tab-home.is-active .mw-tab-icon { background: #8b4e2f; box-shadow: 0 5px 13px #6c44294d; }
+  .mw-tab-home:active .mw-tab-icon { transform: scale(.94); }
+  html.mw-dark .mw-tab-home .mw-tab-icon { background: #c68d69; color: #241a15; }
+  html.mw-dark .mw-tab-home.is-active .mw-tab-icon { background: #e0a27c; }
+  @media (prefers-reduced-motion: reduce) { .mw-tab-home .mw-tab-icon { transition: none; } }
   .mw-mobile-launcher { display: block; }
   .mw-launcher-heading { display: flex; justify-content: space-between; align-items: baseline; gap: 8px; margin: 17px 0 10px; }
   .mw-launcher-heading h2, .mw-finance-dashboard .mw-app-summary-heading { font-size: 19px; font-weight: 650; color: var(--mw-text); letter-spacing: -.025em; }

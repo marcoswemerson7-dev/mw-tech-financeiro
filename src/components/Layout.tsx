@@ -522,8 +522,8 @@ export default function Layout() {
       </div>
 
       <nav className="mw-mobile-tabbar mw-mobile-only no-print" aria-label="Atalhos do aplicativo">
-        {([["/", "Início", House], ["/caixa", "Caixa", Wallet], ["/sistemas", "Sistemas", LayoutGrid], ["/suporte", "Suporte", Headphones]] as const).map(([to, label, Icon]) =>
-          <NavLink key={to} to={to} end={to === "/"} onClick={() => { closeMenus(); if (loc.pathname === to) window.scrollTo(0, 0); }} className={({isActive}) => isActive ? "mw-tab is-active" : "mw-tab"}><span className="mw-tab-icon"><Icon size={22} strokeWidth={1.9}/></span><span>{label}</span></NavLink>
+        {([["/caixa", "Caixa", Wallet], ["/sistemas", "Sistemas", LayoutGrid], ["/", "Início", House], ["/suporte", "Suporte", Headphones]] as const).map(([to, label, Icon]) =>
+          <NavLink key={to} to={to} end={to === "/"} onClick={() => { closeMenus(); if (loc.pathname === to) window.scrollTo(0, 0); }} className={({isActive}) => `mw-tab${to === "/" ? " mw-tab-home" : ""}${isActive ? " is-active" : ""}`}><span className="mw-tab-icon"><Icon size={to === "/" ? 29 : 22} strokeWidth={1.9}/></span><span>{label}</span></NavLink>
         )}
         <button type="button" className={`mw-tab ${open ? "is-active" : ""}`} aria-label="Todos os módulos" aria-controls="app-sidebar" aria-expanded={open} onClick={() => { setOpen(true); setMobileSearchOpen(false); setNotificationOpen(false); setProfileOpen(false); }}><span className="mw-tab-icon"><Menu size={23}/></span><span>Mais</span></button>
       </nav>

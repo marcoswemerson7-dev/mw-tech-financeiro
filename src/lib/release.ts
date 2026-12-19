@@ -1,5 +1,5 @@
 export const APP_NAME = "MW TECH Control";
-export const APP_VERSION = "2.7";
+export const APP_VERSION = "2.8";
 export const RELEASE_DATE = "2026-12-19";
 
 export type ReleaseNote = {
@@ -10,6 +10,14 @@ export type ReleaseNote = {
 };
 
 export const RELEASES: ReleaseNote[] = [
+  {
+    version: "2.8",
+    date: "2026-12-19",
+    title: "Início em destaque no aplicativo",
+    items: [
+      { type: "melhoria", text: "Botão Início central, maior e elevado na barra inferior do celular e tablet, mantendo os demais atalhos." },
+    ],
+  },
   {
     version: "2.7",
     date: "2026-12-19",
