@@ -1,7 +1,9 @@
+import { Link } from "react-router-dom";
 import { useEffect, useMemo, useState, type ReactNode } from "react";
 import { Bar, CartesianGrid, ComposedChart, Line, ResponsiveContainer, Tooltip, XAxis, YAxis } from "recharts";
 import {
   ArrowDownRight,
+  Wallet, CalendarDays, BadgeCheck, Activity, Network, ClipboardCheck,
   ArrowUpRight,
   BarChart3,
   Building2,
@@ -126,7 +128,7 @@ export default function Dashboard() {
 
   return (
     <div className="mw-finance-dashboard mx-auto w-full max-w-[1540px] space-y-4 pb-4">
-      <section className="rounded-2xl border border-slate-200/90 bg-white mw-dark-card px-5 py-5 shadow-sm sm:px-7">
+      <section className="mw-app-welcome rounded-2xl border border-slate-200/90 bg-white mw-dark-card px-5 py-5 shadow-sm sm:px-7">
         <div className="grid gap-4 xl:grid-cols-[1.4fr_1fr] xl:items-center">
           <div>
             <p className="text-[11px] font-semibold uppercase tracking-[.16em] text-mw-accent-strong">{greeting}, {firstName}</p>
@@ -138,6 +140,23 @@ export default function Dashboard() {
             <TodayTile label="A pagar hoje" value={money(pagarHojeTotal)} detail={pagarDetail} tone="out" href="/despesas" alert={ready && overdue.length > 0} />
           </div>
         </div>
+      </section>
+
+      <section className="mw-mobile-launcher mw-mobile-only" aria-labelledby="mobile-modules-heading">
+        <div className="mw-launcher-heading"><h2 id="mobile-modules-heading">Meus módulos</h2></div>
+        <div className="mw-launcher-grid">
+          {([
+            ["/caixa", "Caixa", Wallet], ["/movimentacoes", "Movimentações", ArrowUpRight],
+            ["/despesas", "Contas a pagar", ReceiptText], ["/contas-receber", "Contas a receber", ArrowDownRight],
+            ["/documentos-financeiros", "Notas fiscais", FileChartColumn], ["/certidoes", "Certidões", BadgeCheck],
+            ["/clientes", "Clientes", UsersRound], ["/agenda", "Agenda", CalendarDays],
+            ["/sistemas", "Sistemas e órgãos", PanelsTopLeft], ["/central-municipal", "Central Municipal", Network],
+            ["/monitoramento", "Monitoramento", Activity], ["/despachante", "Despachante", ClipboardCheck],
+            ["/relatorios", "Relatórios", BarChart3], ["/armazenamento", "Documentos", Folder],
+            ["/suporte", "Suporte", Headphones],
+          ] as const).map(([to, label, Icon]) => <Link key={to} to={to} className="mw-launcher-tile"><span className="mw-launcher-icon"><Icon size={25} strokeWidth={1.8}/></span><span>{label}</span></Link>)}
+        </div>
+        <h2 className="mw-app-summary-heading">Resumo financeiro</h2>
       </section>
 
       <section className="grid gap-3 sm:grid-cols-2 2xl:grid-cols-4 [&>*]:min-w-0">
