@@ -870,3 +870,57 @@ textarea.input {
   .mw-launcher-tile { font-size: 10.5px; padding-inline: 2px; letter-spacing: -.015em; }
   .mw-metric-card > div > p { font-size: 11px; }
 }
+
+/* Control 3.0 — mobile: density, neutral surfaces and accessible touch controls. */
+@media screen and (max-width: 1023px), screen and (max-width: 1366px) and (pointer: coarse) {
+  .mw-app .app-content-shell > main { padding-top: 12px; }
+  .mw-finance-dashboard > section { min-width: 0; }
+  .mw-finance-dashboard .mw-app-welcome .mw-welcome-title { font-size: clamp(21px, 5.5vw, 24px); padding-right: 39px; line-height: 1.22; }
+  .mw-app-welcome .mw-welcome-date { text-transform: none; }
+  .mw-app-welcome .mw-welcome-date::first-letter { text-transform: uppercase; }
+  .mw-finance-dashboard .mw-app-welcome > div { gap: 11px; }
+  button.mw-dashboard-refresh { position: absolute; right: 0; top: 0; width: 36px; height: 36px; place-items: center; border-radius: 12px; background: var(--mw-card); border: 1px solid var(--mw-border); color: var(--mw-muted); }
+  button.mw-dashboard-refresh:disabled { opacity: .6; }
+  .mw-quick-actions { display: block; }
+  .mw-quick-grid { display: grid; grid-template-columns: repeat(2,minmax(0,1fr)); gap: 7px; }
+  .mw-quick-action { display: flex; min-width: 0; align-items: center; gap: 7px; min-height: 48px; padding: 8px; border: 1px solid var(--mw-border); background: var(--mw-card); border-radius: 13px; color: var(--mw-text); font-size: 12px; font-weight: 550; line-height: 1.2; transition: transform .15s; }
+  .mw-quick-action > span { display: grid; flex-shrink: 0; place-items: center; width: 31px; height: 31px; border-radius: 10px; background: var(--mw-accent-soft); color: var(--mw-accent-strong); }
+  .mw-quick-action:active { transform: scale(.97); }
+  .mw-launcher-heading { margin: 10px 0 8px; }
+  .mw-launcher-tile { min-height: 78px; gap: 6px; }
+  .mw-tab-home .mw-tab-icon, .mw-tab-home.is-active .mw-tab-icon { box-shadow: 0 3px 8px #6c442927; }
+  .mw-finance-dashboard .mw-drive-card { padding: 14px; border-radius: 17px; box-shadow: none; }
+  .mw-drive-card .mw-drive-grid { grid-template-columns: minmax(0,1fr); }
+  .mw-drive-card .mw-drive-grid > * { min-width: 0; }
+  .mw-drive-card .mw-drive-usage, .mw-storage-page .mw-storage-usage { background: var(--mw-card-2); color: var(--mw-text); border: 1px solid var(--mw-border); box-shadow: none; }
+  .mw-drive-card .mw-drive-usage p, .mw-storage-page .mw-storage-usage :is(p,span) { color: var(--mw-muted); }
+  .mw-drive-card .mw-drive-usage-top p:first-child { color: var(--mw-text); }
+  .mw-drive-card .mw-drive-usage-top { align-items: baseline; }
+  .mw-drive-card .mw-drive-progress, .mw-storage-page .mw-storage-progress { background: var(--mw-border); }
+  .mw-drive-card .mw-drive-stats > div, .mw-storage-page .mw-storage-metric { background: var(--mw-card); min-width: 0; padding-inline: 8px; }
+  .mw-drive-card .mw-drive-stats > div p:last-child { color: var(--mw-text); }
+  .mw-drive-card .mw-drive-folder-row { align-items: center; gap: 8px; padding: 10px; max-width: 100%; }
+  .mw-drive-card .mw-drive-folder-name { white-space: normal; overflow-wrap: anywhere; line-height: 1.3; }
+  .mw-drive-card .mw-drive-folder-meta { line-height: 1.3; overflow-wrap: anywhere; }
+  .mw-drive-card .mw-drive-folder-icon { background: var(--mw-accent-soft); color: var(--mw-accent-strong); }
+  .mw-drive-card .mw-drive-folder-size { font-size: 12px; }
+  .mw-drive-card button, .mw-drive-card a { min-height: 40px; }
+  .mw-drive-card .mw-drive-folder-row > div { min-width: 0; }
+  .mw-app main :is(h1,h2,h3) { color: var(--mw-text); overflow-wrap: anywhere; }
+  .mw-app main :is(input,select,textarea).input { font-size: 16px; max-width: 100%; min-width: 0; border-radius: 11px; }
+  .mw-app main .overflow-x-auto { max-width: 100%; overscroll-behavior-x: contain; }
+  .mw-app main .mw-finance-dashboard :is([class*="text-[#17324d]"],[class*="text-[#0b2239]"],[class*="text-[#18324d]"]) { color: var(--mw-text); }
+  .mw-app main .mw-finance-dashboard .mw-dashboard-panel > div:first-child span[class*="bg-slate-100"] { background: var(--mw-card-2); color: var(--mw-muted); }
+  @media (prefers-reduced-motion: reduce) { .mw-quick-action { transition: none; } }
+}
+@media screen and (min-width: 560px) and (max-width: 1023px), screen and (min-width: 560px) and (max-width: 1366px) and (pointer: coarse) {
+  .mw-quick-grid { grid-template-columns: repeat(4,minmax(0,1fr)); }
+  .mw-quick-action { padding: 10px; font-size: 13px; }
+}
+@media screen and (min-width: 850px) and (max-width: 1366px) and (pointer: coarse) {
+  .mw-drive-card .mw-drive-grid { grid-template-columns: minmax(0, .9fr) minmax(0, 1.1fr); }
+}
+@media screen and (max-width: 1023px), screen and (max-width: 1366px) and (pointer: coarse) {
+  html:not(.mw-dark) .mw-app main button[class*="bg-[#061426]"] { background: #985a39; border-color: #985a39; color: #fff; box-shadow: none; }
+  html:not(.mw-dark) .mw-app main button[class*="bg-[#061426]"]:hover { background: #854a2e; border-color: #854a2e; }
+}

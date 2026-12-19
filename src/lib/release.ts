@@ -1,5 +1,5 @@
 export const APP_NAME = "MW TECH Control";
-export const APP_VERSION = "2.8";
+export const APP_VERSION = "3.0";
 export const RELEASE_DATE = "2026-12-19";
 
 export type ReleaseNote = {
@@ -10,6 +10,16 @@ export type ReleaseNote = {
 };
 
 export const RELEASES: ReleaseNote[] = [
+  {
+    version: "3.0",
+    date: "2026-12-19",
+    title: "Experiência móvel refinada",
+    items: [
+      { type: "correcao", text: "Cartões de armazenamento sem cortes laterais, com valores no formato brasileiro." },
+      { type: "novo", text: "Ações rápidas para receitas, despesas, preparação de NFS-e e certidões." },
+      { type: "melhoria", text: "Painel móvel compacto, controles de atualização e superfícies neutras." },
+    ],
+  },
   {
     version: "2.8",
     date: "2026-12-19",

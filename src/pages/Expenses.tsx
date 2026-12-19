@@ -40,7 +40,7 @@ function normalizeCompetenceInput(value: string, fallbackDueDate: string) {
   return `${match[2]}-${match[1]}-01`;
 }
 export default function Expenses() {
-  const [searchParams] = useSearchParams();
+  const [searchParams, setSearchParams] = useSearchParams();
   const showPending = searchParams.get("pendentes") === "1";
   const [rows, setRows] = useState<Expense[]>([]),
     [accounts, setAccounts] = useState<Account[]>([]),
@@ -57,6 +57,7 @@ export default function Expenses() {
     [busy, setBusy] = useState(false),
     [toast, setToast] = useState(""),
     [receiptExpense, setReceiptExpense] = useState<Expense | null>(null);
+  useEffect(() => { if (searchParams.get("novo") === "1") { setEditExpense(null); setForm(true); const next = new URLSearchParams(searchParams); next.delete("novo"); setSearchParams(next, {replace: true}); } }, [searchParams, setSearchParams]);
   async function load() {
     if (!isConfigured) return;
     const [data, a, recurrenceRows, companyData] = await Promise.all([getExpenses(true), getAccounts(), getRecurrences().catch(() => []), getCompanySettings().catch(() => ({}))]);

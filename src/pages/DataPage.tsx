@@ -1,3 +1,4 @@
+import { useSearchParams } from "react-router-dom";
 import { useEffect, useMemo, useState } from "react";
 import { CheckCircle2, Pencil, Plus, Search, Trash2, X } from "lucide-react";
 import { getAccounts, getMovements, registerMovement, type Account, type Movement } from "../lib/finance";
@@ -23,6 +24,7 @@ const subtitles: Record<K, string> = {
 };
 
 export default function DataPage({ kind }: { kind: K }) {
+  const [params, setParams] = useSearchParams();
   const [parties, setParties] = useState<Counterparty[]>([]);
   const [movements, setMovements] = useState<Movement[]>([]);
   const [expenses, setExpenses] = useState<any[]>([]);
@@ -30,6 +32,7 @@ export default function DataPage({ kind }: { kind: K }) {
   const [search, setSearch] = useState("");
   const [editParty, setEditParty] = useState<Partial<Counterparty> | null>(null);
   const [movementOpen, setMovementOpen] = useState(false);
+  useEffect(() => { if (kind === "receitas" && params.get("novo") === "1") { setMovementOpen(true); const next = new URLSearchParams(params); next.delete("novo"); setParams(next, {replace: true}); } }, [kind, params, setParams]);
   const [error, setError] = useState("");
   const [toast, setToast] = useState("");
 

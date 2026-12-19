@@ -288,3 +288,21 @@ html.mw-dark .mw-empty{background-color:var(--mw-card-2)!important;border-color:
 html.mw-dark .mw-empty strong{color:var(--mw-text)!important}
 html.mw-dark main :is(.text-amber-900,.text-amber-800,.text-amber-900 *){color:#fcd9a0!important}
 html.mw-dark .mw-skeleton{background-color:rgba(255,255,255,.07)!important}
+
+@media screen and (max-width: 1023px), screen and (max-width: 1366px) and (pointer: coarse) {
+  html.mw-dark body #root main .mw-finance-dashboard .mw-drive-folder-row { background: var(--mw-card-2)!important; border-color: var(--mw-border)!important; color: var(--mw-text)!important; }
+  html.mw-dark body #root main .mw-finance-dashboard .mw-drive-folder-row:hover { background: var(--mw-card)!important; border-color: var(--mw-border)!important; }
+  html.mw-dark body #root main .mw-finance-dashboard .mw-drive-folder-row .mw-drive-folder-name,
+  html.mw-dark body #root main .mw-finance-dashboard .mw-drive-folder-row .mw-drive-folder-size { color: var(--mw-text)!important; }
+  html.mw-dark body #root main .mw-finance-dashboard .mw-drive-folder-row .mw-drive-folder-meta { color: var(--mw-muted)!important; }
+  html.mw-dark body #root main .mw-finance-dashboard .mw-drive-folder-row .mw-drive-folder-icon { background: var(--mw-accent-soft)!important; color: var(--mw-accent-strong)!important; }
+  html.mw-dark main .mw-drive-card .mw-drive-usage, html.mw-dark main .mw-storage-page .mw-storage-usage { background: var(--mw-card-2)!important; color: var(--mw-text)!important; }
+  html.mw-dark main .mw-drive-card .mw-drive-progress, html.mw-dark main .mw-storage-page .mw-storage-progress { background: var(--mw-border)!important; }
+  html.mw-dark main .mw-drive-card .mw-drive-stats > div { background: var(--mw-card)!important; }
+  html.mw-dark .mw-app main :is(input,select,textarea).input { background: var(--mw-card-2)!important; border-color: var(--mw-border)!important; }
+  html.mw-dark .mw-app main th { background: var(--mw-card-2)!important; color: var(--mw-text)!important; }
+}
+@media screen and (max-width: 1023px), screen and (max-width: 1366px) and (pointer: coarse) {
+  html.mw-dark body #root main .mw-finance-dashboard :is(.mw-drive-card,.mw-dashboard-panel,.mw-metric-card) { background: var(--mw-card)!important; border-color: var(--mw-border)!important; }
+  html.mw-dark body #root main .mw-finance-dashboard .mw-dashboard-panel .mw-dark-inner { background: var(--mw-card-2)!important; }
+}

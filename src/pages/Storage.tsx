@@ -2,6 +2,7 @@ import { useEffect, useState } from "react";
 import { AlertTriangle, Cloud, ExternalLink, FolderOpen, RefreshCw } from "lucide-react";
 import { getCachedDriveStorageUsage, getDriveStorageUsage, type DriveStorageUsage } from "../services/googleDrive";
 
+const fmt = (v:number, digits=2) => v.toLocaleString("pt-BR", {minimumFractionDigits:digits, maximumFractionDigits:digits});
 export default function Storage() {
   const [data, setData] = useState<DriveStorageUsage | null>(() => getCachedDriveStorageUsage());
   const [loading, setLoading] = useState(true);
@@ -26,7 +27,7 @@ export default function Storage() {
     : `${(bytes / 1024).toFixed(1)} KB`;
 
   return (
-    <div className="space-y-5 pb-6">
+    <div className="mw-storage-page min-w-0 space-y-5 pb-6">
       <section className="rounded-2xl border border-slate-200 bg-white p-6 shadow-sm">
         <div className="flex flex-wrap items-center justify-between gap-4">
           <div className="flex items-center gap-4">
@@ -54,26 +55,26 @@ export default function Storage() {
       ) : data ? (
         <>
           {error && <section className="rounded-2xl border border-amber-200 bg-amber-50 px-5 py-3 text-sm text-amber-900">Não foi possível atualizar agora. Exibindo os últimos dados carregados.</section>}
-          <section className="grid gap-4 lg:grid-cols-[.8fr_1.2fr]">
-            <div className="rounded-2xl bg-[#071d35] p-6 text-white shadow-sm">
+          <section className="grid min-w-0 gap-4 lg:grid-cols-[minmax(0,.8fr)_minmax(0,1.2fr)]">
+            <div className="mw-storage-usage min-w-0 rounded-2xl bg-[#071d35] p-6 text-white shadow-sm">
               <p className="text-xs font-semibold uppercase tracking-[.18em] text-blue-200">Uso total</p>
-              <strong className="mt-4 block text-[42px] font-semibold">{percent.toFixed(1)}%</strong>
-              <div className="mt-4 h-3 overflow-hidden rounded-full bg-white/15"><div className="h-full rounded-full bg-blue-500" style={{width:`${percent}%`}}/></div>
+              <strong className="mt-4 block text-[42px] font-semibold">{fmt(percent, 1)}%</strong>
+              <div className="mw-storage-progress mt-4 h-3 overflow-hidden rounded-full bg-white/15"><div className="h-full rounded-full bg-blue-500" style={{width:`${percent}%`}}/></div>
               <div className="mt-5 grid grid-cols-3 gap-3 text-center">
-                <Metric label="Usado" value={`${data.usedGb.toFixed(2)} GB`} />
-                <Metric label="Disponível" value={`${data.availableGb.toFixed(2)} GB`} />
-                <Metric label="Plano" value={`${data.totalGb.toFixed(0)} GB`} />
+                <Metric label="Usado" value={`${fmt(data.usedGb, 2)} GB`} />
+                <Metric label="Disponível" value={`${fmt(data.availableGb, 2)} GB`} />
+                <Metric label="Plano" value={`${fmt(data.totalGb, 0)} GB`} />
               </div>
               <p className="mt-5 text-xs text-blue-200">Atualizado em {new Date(data.updatedAt).toLocaleString("pt-BR")}</p>
             </div>
 
-            <div className="rounded-2xl border border-slate-200 bg-white p-5">
+            <div className="min-w-0 rounded-2xl border border-slate-200 bg-white p-5">
               <div className="mb-4 flex items-center justify-between"><h2 className="text-lg font-semibold text-[#071d35]">Pastas por órgão</h2><span className="text-xs font-semibold text-slate-500">{data.folders.length} na conta principal + 1 Patrimônio</span></div>
               {data.folders.length ? <div className="grid gap-3 sm:grid-cols-2">{data.folders.map(folder => (
                 <article key={folder.id} className="rounded-xl border border-slate-200 bg-slate-50 p-4">
-                  <div className="flex items-start justify-between gap-3"><div className="flex min-w-0 items-center gap-3"><span className="grid size-10 place-items-center rounded-lg bg-white text-[#d49d24]"><FolderOpen size={20}/></span><div className="min-w-0"><b className="block truncate text-sm text-[#071d35]">{folder.name}</b><span className="text-xs text-slate-500">{folder.files.toLocaleString("pt-BR")} arquivos • {folder.folders.toLocaleString("pt-BR")} pastas</span></div></div><div className="shrink-0 text-right"><strong className="block whitespace-nowrap text-sm font-semibold text-[#071d35]">{folder.usedGb.toFixed(2)} GB</strong><span className="text-[10px] text-slate-500">{formatFolderSize(folder.bytes)}</span></div></div>
+                  <div className="flex items-start justify-between gap-3"><div className="flex min-w-0 items-center gap-3"><span className="grid size-10 shrink-0 place-items-center rounded-lg bg-white text-[#d49d24]"><FolderOpen size={20}/></span><div className="min-w-0"><b className="block break-words text-sm text-[#071d35]">{folder.name}</b><span className="text-xs text-slate-500">{folder.files.toLocaleString("pt-BR")} arquivos • {folder.folders.toLocaleString("pt-BR")} pastas</span></div></div><div className="shrink-0 text-right"><strong className="block whitespace-nowrap text-sm font-semibold text-[#071d35]">{fmt(folder.usedGb, 2)} GB</strong><span className="text-[10px] text-slate-500">{formatFolderSize(folder.bytes)}</span></div></div>
                   <div className="mt-4 h-2 overflow-hidden rounded-full bg-slate-200"><div className="h-full rounded-full bg-blue-600" style={{width:`${Math.min(100,folder.percentOfTotal)}%`}}/></div>
-                  <p className="mt-2 text-right text-[11px] font-bold text-slate-500">{folder.percentOfTotal.toFixed(1)}% do armazenamento total</p>
+                  <p className="mt-2 text-right text-[11px] font-bold text-slate-500">{fmt(folder.percentOfTotal, 1)}% do armazenamento total</p>
                   <a href={`https://drive.google.com/drive/folders/${encodeURIComponent(folder.id)}`} target="_blank" rel="noopener noreferrer" className="mt-3 inline-flex items-center gap-1.5 text-xs font-semibold text-blue-700 hover:underline"><ExternalLink size={13}/> Abrir pasta no Google Drive</a>
                 </article>
               ))}
@@ -101,5 +102,5 @@ export default function Storage() {
 }
 
 function Metric({label,value}:{label:string;value:string}) {
-  return <div className="rounded-xl bg-white/[.07] px-2 py-3"><span className="block text-[11px] font-bold text-blue-200">{label}</span><b className="mt-1 block text-sm">{value}</b></div>;
+  return <div className="mw-storage-metric rounded-xl bg-white/[.07] px-2 py-3"><span className="block text-[11px] font-bold text-blue-200">{label}</span><b className="mt-1 block text-sm">{value}</b></div>;
 }

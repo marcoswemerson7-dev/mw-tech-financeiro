@@ -1,5 +1,5 @@
 import { Link } from "react-router-dom";
-import { useEffect, useMemo, useState, type ReactNode } from "react";
+import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { Bar, CartesianGrid, ComposedChart, Line, ResponsiveContainer, Tooltip, XAxis, YAxis } from "recharts";
 import {
   ArrowDownRight,
@@ -14,7 +14,6 @@ import {
   Headphones,
   Landmark,
   ChevronRight,
-  MoreHorizontal,
   Plug,
   Scale,
   PanelsTopLeft,
@@ -35,11 +34,15 @@ import { summarizePayables, type PayableExpense } from "../lib/payables";
 import { getTeamAccess, type TeamAccess } from "../services/teamAccess";
 
 const brl = (value: number) => new Intl.NumberFormat("pt-BR", { style: "currency", currency: "BRL" }).format(Number(value || 0));
+const fmt = (value: number, digits = 2) => Number(value).toLocaleString("pt-BR", { minimumFractionDigits: digits, maximumFractionDigits: digits });
 const onlyDate = (value: unknown) => String(value || "").slice(0, 10);
 const driveAccountUrl = "https://drive.google.com/drive/u/0/my-drive?authuser=arquivoscplrg%40gmail.com";
 
 export default function Dashboard() {
   const { session } = useAuth();
+  const [refreshVersion, setRefreshVersion] = useState(0);
+  const driveRequest = useRef(0);
+  const touchStart = useRef<{x: number; y: number} | null>(null);
   const [compactChart, setCompactChart] = useState(() => typeof window !== "undefined" && window.matchMedia("(max-width: 559px)").matches);
   useEffect(() => {
     const query = window.matchMedia("(max-width: 559px)");
@@ -59,34 +62,41 @@ export default function Dashboard() {
 
   useEffect(() => {
     if (!isConfigured) { setFinanceStatus("unavailable"); return; }
-    Promise.all([getMovements(500), getAccounts()]).then(([movements, accounts]) => {
+    let disposed = false;
+    setFinanceStatus("loading");
+    Promise.all([getMovements(500, refreshVersion > 0), getAccounts(refreshVersion > 0)]).then(([movements, accounts]) => {
+      if (disposed) return;
       setRows(movements);
       setAccount(accounts.reduce((sum, item) => sum + Number(item.saldo_atual || 0), 0));
       setFinanceStatus("ready");
-    }).catch(() => setFinanceStatus("unavailable"));
-    getManagedSystems().then((systems) => {
+    }).catch(() => { if (!disposed) setFinanceStatus("unavailable"); });
+    getManagedSystems(refreshVersion > 0).then((systems) => {
+      if (disposed) return;
       setSystemsCount(systems.length);
       setActiveSystemsCount(systems.filter((item: ManagedSystem) => item.status === "ativo").length);
     }).catch(() => undefined);
     getTeamAccess().then((users) => {
+      if (disposed) return;
       setUsersCount(users.filter((item: TeamAccess) => item.status === "ativo").length);
     }).catch(() => undefined);
-  }, []);
+    return () => { disposed = true; };
+  }, [refreshVersion]);
 
   const loadDrive = (force = false) => {
     if (!isConfigured) {
       setDriveLoading(false);
       return;
     }
+    const request = ++driveRequest.current;
     setDriveLoading(true);
     setDriveError("");
     getDriveStorageUsage(force)
-      .then(setDrive)
-      .catch((e: Error) => setDriveError(e.message))
-      .finally(() => setDriveLoading(false));
+      .then(result => { if (driveRequest.current === request) setDrive(result); })
+      .catch((e: Error) => { if (driveRequest.current === request) setDriveError(e.message); })
+      .finally(() => { if (driveRequest.current === request) setDriveLoading(false); });
   };
 
-  useEffect(() => loadDrive(false), []);
+  useEffect(() => loadDrive(refreshVersion > 0), [refreshVersion]);
   const [expenses, setExpenses] = useState<PayableExpense[]>([]);
   const [expensesStatus, setExpensesStatus] = useState<"loading" | "ready" | "unavailable">("loading");
   useEffect(() => {
@@ -108,7 +118,7 @@ export default function Dashboard() {
     const resume = () => { if (document.visibilityState === "visible") void refreshExpenses(); };
     document.addEventListener("visibilitychange", resume);
     return () => { disposed = true; document.removeEventListener("visibilitychange", resume); };
-  }, []);
+  }, [refreshVersion]);
 
   const now = new Date();
   const today = new Intl.DateTimeFormat("en-CA", { timeZone: "America/Fortaleza", year: "numeric", month: "2-digit", day: "2-digit" }).format(now);
@@ -149,13 +159,19 @@ export default function Dashboard() {
   const firstName = displayName.split(/\s+/)[0] || "Administrador";
   const hour = Number(new Intl.DateTimeFormat("pt-BR", { timeZone: "America/Fortaleza", hour: "2-digit", hour12: false }).format(now));
   const greeting = hour < 12 ? "Bom dia" : hour < 18 ? "Boa tarde" : "Boa noite";
-  const dateLabel = new Intl.DateTimeFormat("pt-BR", { weekday: "long", day: "numeric", month: "long", year: "numeric" }).format(now);
+  const dateLabel = new Intl.DateTimeFormat("pt-BR", { timeZone: "America/Fortaleza", weekday: "long", day: "numeric", month: "long", year: "numeric" }).format(now);
+  const refreshing = financeStatus === "loading" || expensesStatus === "loading" || driveLoading;
+  const refreshDashboard = () => { if (!refreshing) setRefreshVersion(v => v + 1); };
 
   return (
-    <div className="mw-finance-dashboard mx-auto w-full max-w-[1540px] space-y-4 pb-4">
+    <div className="mw-finance-dashboard mx-auto w-full min-w-0 max-w-[1540px] space-y-4 pb-4"
+      onTouchStart={e => { const t = e.touches[0]; touchStart.current = e.touches.length === 1 && window.scrollY <= 0 && !refreshing && !((e.target as HTMLElement).closest("input, textarea, select, button, a")) ? {x: t.clientX, y: t.clientY} : null; }}
+      onTouchCancel={() => { touchStart.current = null; }}
+      onTouchEnd={e => { const start = touchStart.current; touchStart.current = null; const end = e.changedTouches[0]; if (start && end && end.clientY - start.y > 85 && Math.abs(end.clientX - start.x) < 48 && window.scrollY <= 2) refreshDashboard(); }}>
       <section className="mw-app-welcome rounded-2xl border border-slate-200/90 px-5 py-5 shadow-sm sm:px-7">
         <div className="grid gap-4 xl:grid-cols-[1.4fr_1fr] xl:items-center">
-          <div>
+          <div className="min-w-0 relative">
+            <button type="button" className="mw-mobile-only mw-dashboard-refresh" onClick={refreshDashboard} disabled={refreshing} aria-label="Atualizar painel" title="Atualizar painel"><RefreshCw size={17} className={refreshing ? "animate-spin" : ""}/></button>
             <p className="mw-desktop-only mw-welcome-greeting text-[11px] font-semibold uppercase tracking-[.16em] text-mw-accent-strong">{greeting}, {firstName}</p>
             <h1 className="mw-welcome-title mt-1 text-[26px] font-bold tracking-[-.02em] sm:text-[30px]"><span className="mw-desktop-only">Painel empresarial</span><span className="mw-mobile-only">{greeting}, {firstName}</span></h1>
             <p className="mw-welcome-date mt-1 text-[13px] font-medium"><span className="mw-desktop-only">Hoje é </span>{dateLabel}.</p>
@@ -167,6 +183,12 @@ export default function Dashboard() {
         </div>
       </section>
 
+      <section className="mw-mobile-only mw-quick-actions" aria-labelledby="quick-actions-heading">
+        <div className="mw-launcher-heading"><h2 id="quick-actions-heading">Ações rápidas</h2></div>
+        <div className="mw-quick-grid">
+          {([["/receitas?novo=1", "Nova receita", ArrowDownRight], ["/despesas?novo=1", "Nova despesa", ArrowUpRight], ["/documentos-financeiros", "Preparar NFS-e", FileChartColumn], ["/certidoes", "Consultar certidões", BadgeCheck]] as const).map(([to,label,Icon]) => <Link key={to} to={to} className="mw-quick-action"><span><Icon size={19} strokeWidth={1.8}/></span>{label}</Link>)}
+        </div>
+      </section>
       <section className="mw-mobile-launcher mw-mobile-only" aria-labelledby="mobile-modules-heading">
         <div className="mw-launcher-heading"><h2 id="mobile-modules-heading">Meus módulos</h2></div>
         <div className="mw-launcher-grid">
@@ -364,50 +386,49 @@ function DriveCard({ data, loading, error, refresh }: { data: DriveStorageUsage 
   const pct = Math.max(0, Math.min(100, data?.percent || 0));
   const folders = data?.folders || [];
   return (
-    <section className="rounded-2xl border border-slate-200/90 bg-white mw-dark-card p-4 shadow-sm">
+    <section className="mw-drive-card min-w-0 rounded-2xl border border-slate-200/90 bg-white mw-dark-card p-4 shadow-sm">
       <div className="mb-3.5 flex flex-wrap items-center justify-between gap-3">
-        <div className="flex items-center gap-3">
-          <span className="relative grid size-10 place-items-center overflow-hidden rounded-lg bg-white mw-dark-card shadow-sm">
+        <div className="flex min-w-0 items-center gap-3">
+          <span className="relative grid size-10 shrink-0 place-items-center overflow-hidden rounded-lg bg-white mw-dark-card shadow-sm">
             <span className="absolute left-[8px] top-[4px] size-0 border-x-[9px] border-b-[17px] border-x-transparent border-b-[#1fa463]" />
             <span className="absolute bottom-[5px] left-[4px] h-[11px] w-[20px] skew-x-[-28deg] bg-[#1a73e8]" />
             <span className="absolute bottom-[5px] right-[4px] h-[11px] w-[20px] skew-x-[28deg] bg-[#fbbc04]" />
           </span>
-          <div><h2 className="text-[15px] font-semibold text-[#0b2239]">Google Drive</h2><p className="text-[12px] text-slate-400">Armazenamento corporativo da MW TECH</p></div>
+          <div className="min-w-0"><h2 className="text-[15px] font-semibold text-[#0b2239]">Google Drive</h2><p className="text-[12px] text-slate-400">Armazenamento corporativo da MW TECH</p></div>
         </div>
         <div className="flex items-center gap-2">
           <a href={driveAccountUrl} target="_blank" rel="noreferrer" className="inline-flex items-center gap-1.5 rounded-lg border border-slate-200 px-3 py-2 text-[12px] font-medium text-slate-600">Abrir no Drive <ExternalLink size={12} /></a>
-          <button onClick={refresh} className="grid size-8 place-items-center rounded-lg border border-slate-200 text-slate-500"><RefreshCw size={13} className={loading ? "animate-spin" : ""} /></button>
-          <button type="button" className="grid size-8 place-items-center rounded-lg border border-slate-200 text-slate-400"><MoreHorizontal size={14} /></button>
+          <button type="button" aria-label="Atualizar armazenamento" disabled={loading} onClick={refresh} className="grid size-8 place-items-center rounded-lg border border-slate-200 text-slate-500"><RefreshCw size={13} className={loading ? "animate-spin" : ""} /></button>
+          <Link to="/armazenamento" aria-label="Detalhes do armazenamento" className="grid size-8 place-items-center rounded-lg border border-slate-200 text-slate-500"><ChevronRight size={16}/></Link>
         </div>
       </div>
 
       {error && <p className="mb-3 rounded-lg bg-amber-50 px-3 py-2 text-[12px] text-amber-700">{error}</p>}
 
-      <div className="grid gap-4 lg:grid-cols-[.92fr_1.4fr]">
-        <div className="rounded-xl bg-[#102a43] p-4 text-white">
+      <div className="mw-drive-grid grid min-w-0 gap-4 lg:grid-cols-[minmax(0,.92fr)_minmax(0,1.4fr)]">
+        <div className="mw-drive-usage min-w-0 rounded-xl bg-[#102a43] p-4 text-white">
           <p className="text-[12px] font-medium text-slate-300">Uso do armazenamento</p>
-          <div className="mt-1.5 flex items-end justify-between gap-3">
-            <p className="text-[30px] font-semibold tracking-[-.03em]">{pct.toFixed(1)}%</p>
-            <p className="pb-1 text-[12px] text-slate-300">{Number(data?.usedGb || 0).toFixed(2)} GB de {Number(data?.totalGb || 0).toFixed(0)} GB</p>
+          <div className="mw-drive-usage-top mt-1.5 flex flex-wrap items-end justify-between gap-2">
+            <p className="text-[30px] font-semibold tracking-[-.03em]">{data ? fmt(pct, 1) + "%" : "—"}</p>
+            <p className="pb-1 text-[12px] text-slate-300">{data ? `${fmt(data.usedGb)} GB de ${fmt(data.totalGb, 0)} GB` : loading ? "Consultando…" : "Dados indisponíveis"}</p>
           </div>
-          <div className="mt-3 h-2 overflow-hidden rounded-full bg-white/15"><div className="h-full rounded-full bg-mw-accent" style={{ width: `${pct}%` }} /></div>
-          <div className="mt-4 grid grid-cols-2 gap-2">
-            <div className="rounded-lg bg-white/[.07] px-3 py-2.5"><p className="text-[12px] text-slate-300">Disponível</p><p className="mt-1 text-[13px] font-semibold">{Number(data?.availableGb || 0).toFixed(2)} GB</p></div>
-            <div className="rounded-lg bg-white/[.07] px-3 py-2.5"><p className="text-[12px] text-slate-300">Plano</p><p className="mt-1 text-[13px] font-semibold">{Number(data?.totalGb || 0).toFixed(0)} GB</p></div>
+          <div className="mw-drive-progress mt-3 h-2 overflow-hidden rounded-full bg-white/15"><div className="h-full rounded-full bg-mw-accent" style={{ width: `${pct}%` }} /></div>
+          <div className="mw-drive-stats mt-4 grid grid-cols-2 gap-2">
+            <div className="rounded-lg bg-white/[.07] px-3 py-2.5"><p className="text-[12px] text-slate-300">Disponível</p><p className="mt-1 text-[13px] font-semibold">{data ? fmt(data.availableGb) + " GB" : "—"}</p></div>
+            <div className="rounded-lg bg-white/[.07] px-3 py-2.5"><p className="text-[12px] text-slate-300">Plano</p><p className="mt-1 text-[13px] font-semibold">{data ? fmt(data.totalGb, 0) + " GB" : "—"}</p></div>
           </div>
         </div>
 
-        <div>
+        <div className="min-w-0">
           <div className="mb-2 flex items-center justify-between"><p className="text-[11px] font-medium text-[#18324d]">Pastas monitoradas</p><span className="text-[12px] text-slate-400">{folders.length} pasta{folders.length === 1 ? "" : "s"}</span></div>
           <div className="space-y-2">
             {folders.length ? folders.slice(0, 3).map((folder) => (
-              <div key={folder.id} className="mw-drive-folder-row flex items-center gap-3 rounded-xl border border-slate-100 bg-slate-50 px-3 py-2.5">
-                <span className="grid size-8 shrink-0 place-items-center rounded-lg bg-blue-50 text-blue-600"><Folder size={16} /></span>
-                <div className="min-w-0 flex-1"><p className="mw-drive-folder-name truncate text-[13px] font-medium text-[#17324d]">{folder.name}</p><p className="mw-drive-folder-meta mt-0.5 text-[12px] text-slate-400">{folder.files} arquivos • {folder.folders} pastas</p></div>
-                <span className="mw-drive-folder-size text-[11px] font-semibold text-[#17324d]">{folder.usedGb.toFixed(2)} GB</span>
-                <MoreHorizontal size={14} className="text-slate-400" />
+              <div key={folder.id} className="mw-drive-folder-row min-w-0 flex items-center gap-3 rounded-xl border border-slate-100 bg-slate-50 px-3 py-2.5">
+                <span className="mw-drive-folder-icon grid size-8 shrink-0 place-items-center rounded-lg bg-blue-50 text-blue-600"><Folder size={16} /></span>
+                <div className="min-w-0 flex-1"><p className="mw-drive-folder-name break-words text-[13px] font-medium text-[#17324d]">{folder.name}</p><p className="mw-drive-folder-meta mt-0.5 text-[12px] text-slate-400">{fmt(folder.files, 0)} arquivos • {fmt(folder.folders, 0)} pastas</p></div>
+                <span className="mw-drive-folder-size shrink-0 whitespace-nowrap text-[11px] font-semibold text-[#17324d]">{fmt(folder.usedGb)} GB</span>
               </div>
-            )) : <div className="rounded-xl border border-dashed border-slate-200 p-6 text-center text-[11px] text-slate-400">Nenhuma pasta monitorada.</div>}
+            )) : <div className="rounded-xl border border-dashed border-slate-200 p-6 text-center text-[11px] text-slate-400">{loading ? "Consultando pastas…" : data ? "Nenhuma pasta monitorada." : "Dados das pastas indisponíveis."}</div>}
           </div>
           <Link to="/armazenamento" className="mt-2.5 flex min-h-[34px] items-center justify-center gap-2 rounded-lg border border-dashed border-slate-200 text-[12px] font-semibold text-mw-accent-strong hover:bg-slate-50"><Plus size={14} />Ver armazenamento completo</Link>
         </div>
